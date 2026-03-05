@@ -1,0 +1,220 @@
+# Open Browser Operator (obo)
+
+Control your **real** Chrome browser from the command line — with all your logins, cookies, and extensions intact.
+
+An open-source alternative to cloud browser agents. Instead of spinning up a headless browser, `obo` lets AI agents (or you) drive the browser you already use.
+
+## How It Works
+
+```
+AI Agent ──→ obo CLI ──→ HTTP ──→ obo server ←── WebSocket ──→ Extension ──→ CDP ──→ Chrome
+                                  (Fastify)                    (Manifest V3)        (your tabs)
+```
+
+The Chrome extension connects to a local server via WebSocket. The server exposes an HTTP API and a CLI. AI agents call the CLI; the server relays commands to the extension, which uses Chrome DevTools Protocol to interact with your tabs.
+
+**Key insight:** because it controls your real browser, every site you're already logged into just works — no credential management, no cookie juggling.
+
+## Quick Start
+
+### 1. Install the Chrome Extension
+
+Load unpacked from `packages/extension/dist`, or install from the Chrome Web Store (coming soon).
+
+### 2. Install the Server + CLI
+
+```bash
+npm install -g @obo/server
+```
+
+### 3. Start the Server
+
+```bash
+obo
+# Server listening on http://127.0.0.1:3333
+```
+
+The extension connects automatically.
+
+### 4. Try It
+
+```bash
+obo tabs                        # list open tabs
+obo snapshot <tabId> -i         # see interactive elements
+obo click <tabId> @e1           # click an element
+obo type <tabId> @e3 "hello"    # type into a field
+```
+
+## Use with AI Agents
+
+### Claude Code
+
+Install the skill:
+
+```bash
+npx skills add open-browser-operator/obo
+```
+
+Once installed, Claude Code will automatically use `obo` when tasks involve browsing — "check my email", "fill out this form", "open twitter", etc.
+
+### Any AI Agent
+
+Add the `obo` CLI commands to your agent's system prompt. The CLI outputs structured text that's easy for LLMs to parse:
+
+- `obo snapshot` returns an accessibility tree (plain text)
+- `obo screenshot -o file.png` saves a screenshot
+- All other commands return JSON
+
+## CLI Reference
+
+```
+Usage: obo [command] [options]
+
+Server:
+  obo                              Start the server (default)
+  obo server [--port N] [--host H] Start with options
+
+Browser:
+  obo status                       Show connection status and active sessions
+  obo tabs                         List all open tabs
+
+Tab Management:
+  obo new [url]                    Open a new tab (default: blank)
+  obo close <tabId>                Close a tab
+  obo attach <tabId>               Activate and attach to a tab
+  obo open <tabId> <url>           Navigate a tab to a URL
+
+Interaction:
+  obo snapshot <tabId> [-i]        Get accessibility tree (-i = interactive only)
+  obo screenshot <tabId> [-o file] Capture screenshot (saves PNG or base64)
+  obo click <tabId> <ref|x> [y]   Click an element (@e1) or coordinates (100 200)
+  obo type <tabId> <ref> "text"    Type text into an element [--submit]
+  obo scroll <tabId>               Scroll [--dy N] [--dx N] [--ref @e1]
+  obo eval <tabId> "expression"    Evaluate JavaScript in the page
+
+Global Options:
+  --url <url>                      Server URL (default: http://127.0.0.1:3333)
+  --token <token>                  Bearer token for authentication
+
+Environment Variables:
+  OBO_URL                          Server URL override
+  OBO_TOKEN                        Bearer token
+  OBO_PORT                         Server port (default: 3333)
+  OBO_HOST                         Server host (default: 127.0.0.1)
+  OBO_VERBOSE                      Enable verbose logging
+```
+
+### Element References
+
+When you run `obo snapshot <tabId> -i`, interactive elements are labeled with refs like `@e1`, `@e2`, etc. Use these refs with `click`, `type`, and `scroll`:
+
+```bash
+$ obo snapshot 123 -i
+document "Example Page"
+  heading "Welcome"
+  button "Sign In" @e0
+  textbox "Email" @e1
+  textbox "Password" @e2
+  button "Submit" @e3
+
+$ obo click 123 @e1
+$ obo type 123 @e1 "user@example.com"
+$ obo click 123 @e3
+```
+
+Refs are invalidated when the page changes — always re-snapshot after navigation or interaction.
+
+## Architecture
+
+```
+open-browser-operator/
+├── packages/
+│   ├── extension/     Chrome Manifest V3 extension
+│   ├── server/        Fastify HTTP/WS server + CLI
+│   └── shared/        TypeScript protocol types
+└── pnpm-workspace.yaml
+```
+
+### packages/extension
+
+Chrome extension (Manifest V3) that connects to the local server via WebSocket. Uses the Chrome Debugger API (CDP 1.3) to:
+
+- Capture accessibility trees and screenshots
+- Click, type, scroll, navigate
+- Manage tab lifecycle
+
+Controlled tabs are grouped under a purple "OBO" tab group.
+
+### packages/server
+
+Fastify server exposing:
+
+- **REST API** — 12 endpoints for browser control (`/tabs`, `/snapshot`, `/click`, etc.)
+- **WebSocket** — single persistent connection to the extension
+- **CLI** — `obo` binary with subcommands that call the REST API
+
+Request timeout: 30s. Optional Bearer token auth.
+
+### packages/shared
+
+TypeScript types shared between server and extension:
+
+- `SessionInfo`, `TabInfo`, `SnapshotResult`, `SnapshotNode`
+- WebSocket protocol message types (command requests/responses, session updates)
+
+### Data Flow
+
+1. **CLI/Agent** calls `obo click 123 @e1`
+2. CLI sends `POST /click { tabId: 123, ref: "@e1" }` to the server
+3. Server wraps it in a `command:request` WebSocket message with a unique ID
+4. Extension receives the command, resolves `@e1` to coordinates via CDP
+5. Extension dispatches a mouse click via `Input.dispatchMouseEvent`
+6. Extension sends `command:response` back over WebSocket
+7. Server returns the HTTP response to the CLI
+
+## Development
+
+```bash
+git clone https://github.com/anthropics/open-browser-operator.git
+cd open-browser-operator
+pnpm install
+pnpm build
+```
+
+### Extension
+
+```bash
+cd packages/extension
+pnpm dev          # Vite dev server with CRXJS hot reload
+```
+
+Load `packages/extension/dist` as an unpacked extension in Chrome.
+
+### Server
+
+```bash
+cd packages/server
+pnpm dev          # tsx watch mode
+```
+
+### Shared
+
+Changes to `packages/shared` require rebuilding downstream packages.
+
+## OBO vs Headless Browsers
+
+| | **obo** | **Playwright / Puppeteer** |
+|---|---|---|
+| Browser | Your real Chrome | Headless / clean instance |
+| Login state | Already logged in | Must authenticate |
+| Cookies | Your real cookies | Empty |
+| Extensions | Your extensions | None |
+| Bookmarks | Your bookmarks | None |
+| Use case | Personal automation, AI assistant | Testing, scraping |
+| Setup | Install extension + start server | `npm install` |
+
+Use `obo` when the task needs **your** browser context. Use headless browsers when you need a clean, reproducible environment.
+
+## License
+
+[MIT](LICENSE)
