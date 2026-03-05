@@ -42,7 +42,7 @@ obo type <tabId> @e2 "hi"   # Type into a field
 ## Claude Code Skill
 
 ```bash
-npx @anthropic-ai/tessl i agenthand/obo
+npx skills add agenthand/obo
 ```
 
 ## License
