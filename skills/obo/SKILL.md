@@ -1,10 +1,7 @@
 ---
 name: obo
-description: Control the user's real Chrome browser. Use when tasks need the user's
-  logged-in sessions, cookies, or bookmarks — things a headless browser cannot access.
-  Triggers: "open a website", "click a button", "fill a form", "take a screenshot",
-  "check my email", "browse as me", or any task requiring the user's authenticated browser.
-allowed-tools: Bash(obo:*)
+description: Control the user's real Chrome browser with their logged-in sessions, cookies, and extensions. Triggers include "open a website", "click a button", "fill a form", "take a screenshot", "check my email", "browse as me", or any task requiring the user's authenticated browser.
+allowed-tools: Bash(obo:*), Bash(npx @agenthand/obo:*)
 ---
 
 # obo — Open Browser Operator
