@@ -11,6 +11,7 @@ import {
   type,
   scroll,
   evaluate,
+  upload,
 } from "./commands.js";
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
@@ -26,6 +27,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   type: (args) => type(args),
   scroll: (args) => scroll(args),
   eval: (args) => evaluate(args),
+  upload: (args) => upload(args),
 };
 
 export const SUBCOMMANDS = new Set(Object.keys(COMMANDS));
@@ -71,6 +73,7 @@ function printUsage() {
     type <tabId> <ref> "text"     Type into an element
     scroll <tabId> [--dy N]       Scroll the page
     eval <tabId> "expression"     Evaluate JavaScript
+    upload <tabId> [ref] <file>  Upload file to input element
 
   Options:
     --url <url>                   Server URL (default: http://127.0.0.1:3333)

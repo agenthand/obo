@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { api } from "./api.js";
 
 // ── status ──────────────────────────────────────────────────
@@ -144,6 +145,34 @@ export async function evaluate(args: string[]) {
   const expression = args[1];
   if (!expression) die("Usage: obo eval <tabId> \"expression\"");
   const data = await api("/evaluate", { body: { tabId, expression } });
+  console.log(JSON.stringify(data, null, 2));
+}
+
+// ── upload <tabId> [ref] <file...> ───────────────────────────
+export async function upload(args: string[]) {
+  const tabId = requireTabId(args[0]);
+  const rest = args.slice(1);
+  if (rest.length === 0) die("Usage: obo upload <tabId> [ref] <file...>");
+
+  let ref: string | undefined;
+  let filePaths: string[];
+
+  if (rest[0].startsWith("@")) {
+    ref = rest[0];
+    filePaths = rest.slice(1);
+  } else {
+    filePaths = rest;
+  }
+
+  if (filePaths.length === 0) die("At least one file path is required");
+
+  // Resolve to absolute paths
+  const files = filePaths.map((f) => resolve(f));
+
+  const body: { tabId: number; files: string[]; ref?: string } = { tabId, files };
+  if (ref) body.ref = ref;
+
+  const data = await api("/upload", { body });
   console.log(JSON.stringify(data, null, 2));
 }
 

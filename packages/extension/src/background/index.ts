@@ -197,6 +197,21 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
         result = await cdp.evaluate(command.tabId, command.expression);
         break;
 
+      case "upload": {
+        const { tabId, files, ref } = command;
+        if (ref) {
+          const refInfo = snapshot.getRefMap(tabId).get(ref);
+          if (!refInfo) {
+            throw new Error(`Ref "${ref}" not found. Take a new snapshot first.`);
+          }
+          await cdp.setFileInputFiles(tabId, files, refInfo.backendNodeId);
+        } else {
+          await cdp.setFileInputFiles(tabId, files);
+        }
+        result = { ok: true, files };
+        break;
+      }
+
       default:
         error = `Unknown command: ${(command as { action: string }).action}`;
     }

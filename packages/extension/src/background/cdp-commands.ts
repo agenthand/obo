@@ -131,6 +131,40 @@ export class CdpCommands {
     });
   }
 
+  async setFileInputFiles(
+    tabId: number,
+    files: string[],
+    backendNodeId?: number,
+  ): Promise<void> {
+    if (backendNodeId) {
+      await this.dbg.sendCommand(tabId, "DOM.setFileInputFiles", {
+        files,
+        backendNodeId,
+      });
+    } else {
+      // Find the first <input type="file"> on the page
+      const result = (await this.dbg.sendCommand(tabId, "Runtime.evaluate", {
+        expression: `document.querySelector('input[type="file"]')`,
+        returnByValue: false,
+      })) as {
+        result: { objectId?: string; subtype?: string; type: string };
+      };
+
+      if (!result.result.objectId || result.result.subtype === "null") {
+        throw new Error("No <input type=\"file\"> found on the page");
+      }
+
+      await this.dbg.sendCommand(tabId, "DOM.setFileInputFiles", {
+        files,
+        objectId: result.result.objectId,
+      });
+
+      await this.dbg.sendCommand(tabId, "Runtime.releaseObject", {
+        objectId: result.result.objectId,
+      });
+    }
+  }
+
   async clearAndType(
     tabId: number,
     backendNodeId: number,

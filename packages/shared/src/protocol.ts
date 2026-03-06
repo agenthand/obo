@@ -57,7 +57,8 @@ export type ExtensionCommand =
   | { action: "click"; tabId: number; ref?: string; x?: number; y?: number }
   | { action: "type"; tabId: number; ref?: string; text: string; submit?: boolean }
   | { action: "scroll"; tabId: number; deltaX?: number; deltaY?: number; ref?: string }
-  | { action: "evaluate"; tabId: number; expression: string };
+  | { action: "evaluate"; tabId: number; expression: string }
+  | { action: "upload"; tabId: number; files: string[]; ref?: string };
 
 // Union of all messages
 export type ExtensionToServerMessage =

@@ -10,6 +10,7 @@ import { registerClickRoute } from "./routes/click.js";
 import { registerTypeRoute } from "./routes/type.js";
 import { registerScrollRoute } from "./routes/scroll.js";
 import { registerEvaluateRoute } from "./routes/evaluate.js";
+import { registerUploadRoute } from "./routes/upload.js";
 
 export interface ServerOptions {
   port: number;
@@ -61,6 +62,7 @@ export async function createServer(options: ServerOptions) {
   registerTypeRoute(app, wsHandler);
   registerScrollRoute(app, wsHandler);
   registerEvaluateRoute(app, wsHandler);
+  registerUploadRoute(app, wsHandler);
 
   await app.listen({ port, host });
 
