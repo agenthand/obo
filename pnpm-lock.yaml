@@ -47,13 +47,13 @@ importers:
       '@fastify/websocket':
         specifier: ^11.0.2
         version: 11.2.0
-      '@obo/shared':
-        specifier: workspace:*
-        version: link:../shared
       fastify:
         specifier: ^5.2.1
         version: 5.7.4
     devDependencies:
+      '@obo/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@types/node':
         specifier: ^25.3.3
         version: 25.3.3

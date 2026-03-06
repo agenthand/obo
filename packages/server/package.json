@@ -1,6 +1,6 @@
 {
   "name": "@agenthand/obo",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "bin": {
     "obo": "./dist/bin/obo.js"
@@ -15,10 +15,10 @@
   },
   "dependencies": {
     "@fastify/websocket": "^11.0.2",
-    "@obo/shared": "workspace:*",
     "fastify": "^5.2.1"
   },
   "devDependencies": {
+    "@obo/shared": "workspace:*",
     "@types/node": "^25.3.3",
     "@types/ws": "^8.18.1",
     "tsx": "^4.19.2",
