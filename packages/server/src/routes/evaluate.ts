@@ -15,7 +15,18 @@ export function registerEvaluateRoute(app: FastifyInstance, ws: WsHandler) {
       if (!expression) {
         return reply.code(400).send({ error: "expression is required" });
       }
-      return ws.sendCommand({ action: "evaluate", tabId, expression });
+
+      try {
+        return await ws.sendCommand({ action: "evaluate", tabId, expression });
+      } catch (error: any) {
+        // Distinguish between timeout and other errors
+        if (error.message?.includes("timeout")) {
+          return reply.code(504).send({ error: "Request timeout" });
+        }
+        return reply.code(500).send({
+          error: error.message || "Internal server error"
+        });
+      }
     },
   );
 }

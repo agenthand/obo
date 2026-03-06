@@ -1,7 +1,14 @@
 import type { DebuggerManager } from "./debugger-manager";
+import type { WaitManager } from "./wait-manager";
 
 export class CdpCommands {
+  private waitManager?: WaitManager;
+
   constructor(private dbg: DebuggerManager) {}
+
+  setWaitManager(waitManager: WaitManager): void {
+    this.waitManager = waitManager;
+  }
 
   async screenshot(
     tabId: number,
@@ -17,6 +24,10 @@ export class CdpCommands {
 
   async navigate(tabId: number, url: string): Promise<void> {
     await this.dbg.sendCommand(tabId, "Page.navigate", { url });
+    // Always wait for navigation to complete
+    if (this.waitManager) {
+      await this.waitManager.waitForPageLoad(tabId);
+    }
   }
 
   async clickCoordinates(tabId: number, x: number, y: number): Promise<void> {
@@ -35,6 +46,11 @@ export class CdpCommands {
       button: "left",
       clickCount: 1,
     });
+
+    // Wait for navigation or stabilization
+    if (this.waitManager) {
+      await this.waitManager.waitForNavigationOrStabilization(tabId);
+    }
   }
 
   async typeText(tabId: number, text: string): Promise<void> {
@@ -46,6 +62,11 @@ export class CdpCommands {
       await this.dbg.sendCommand(tabId, "Input.dispatchKeyEvent", {
         type: "keyUp",
       });
+    }
+
+    // Wait for navigation or stabilization
+    if (this.waitManager) {
+      await this.waitManager.waitForNavigationOrStabilization(tabId);
     }
   }
 
@@ -88,13 +109,35 @@ export class CdpCommands {
       returnByValue: true,
     })) as {
       result: { value?: unknown; description?: string; type: string };
-      exceptionDetails?: { text: string };
+      exceptionDetails?: {
+        text?: string;
+        exception?: { description?: string; value?: unknown };
+      };
     };
 
     if (result.exceptionDetails) {
-      throw new Error(`JS error: ${result.exceptionDetails.text}`);
+      const details = result.exceptionDetails;
+      const message =
+        details.exception?.description ||
+        details.text ||
+        JSON.stringify(details);
+      throw new Error(`JS error: ${message}`);
     }
-    return result.result.value ?? result.result.description;
+
+    const value = result.result.value ?? result.result.description;
+
+    // Sanitize result to ensure it's JSON-serializable
+    try {
+      JSON.stringify(value);
+      return value;
+    } catch {
+      // If value is not serializable, return a safe representation
+      return {
+        type: result.result.type,
+        description: result.result.description || String(value),
+        serializable: false,
+      };
+    }
   }
 
   async resolveNodeCoordinates(
@@ -201,5 +244,10 @@ export class CdpCommands {
 
     // Type new text using insertText for reliability
     await this.dbg.sendCommand(tabId, "Input.insertText", { text });
+
+    // Wait for navigation or stabilization
+    if (this.waitManager) {
+      await this.waitManager.waitForNavigationOrStabilization(tabId);
+    }
   }
 }

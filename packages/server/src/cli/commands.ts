@@ -1,5 +1,6 @@
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { api } from "./api.js";
 
 // ── status ──────────────────────────────────────────────────
@@ -47,22 +48,31 @@ export async function snapshot(args: string[]) {
   if (!String(text).endsWith("\n")) process.stdout.write("\n");
 }
 
-// ── screenshot <tabId> [-o file] ────────────────────────────
+// ── screenshot <tabId> [-o file] [--base64] ─────────────────
 export async function screenshot(args: string[]) {
   const tabId = requireTabId(args[0]);
   const rest = args.slice(1);
   const oIdx = rest.indexOf("-o");
   const outFile = oIdx !== -1 ? rest[oIdx + 1] : undefined;
+  const wantBase64 = rest.includes("--base64") || rest.includes("-b");
 
   const buf = (await api(`/screenshot?tabId=${tabId}`)) as Buffer;
 
-  if (outFile) {
+  if (wantBase64) {
+    // Explicit base64 output for programmatic use
+    process.stdout.write(buf.toString("base64"));
+    process.stdout.write("\n");
+  } else if (outFile) {
     writeFileSync(outFile, buf);
     console.log(outFile);
   } else {
-    // base64 to stdout
-    process.stdout.write(buf.toString("base64"));
-    process.stdout.write("\n");
+    // Default: save to temp file, print path (agent-friendly)
+    const dir = join(homedir(), ".obo", "tmp", "screenshots");
+    mkdirSync(dir, { recursive: true });
+    const name = `screenshot-${Date.now()}.png`;
+    const savePath = join(dir, name);
+    writeFileSync(savePath, buf);
+    console.log(savePath);
   }
 }
 
@@ -139,10 +149,35 @@ export async function scroll(args: string[]) {
   console.log(JSON.stringify(data, null, 2));
 }
 
-// ── eval <tabId> "expression" ───────────────────────────────
+// ── eval <tabId> [-b|-f|--stdin] "expression" ────────────────
 export async function evaluate(args: string[]) {
   const tabId = requireTabId(args[0]);
-  const expression = args[1];
+  const rest = args.slice(1);
+
+  let expression: string;
+
+  if (rest.includes("--stdin")) {
+    // Read from stdin: cat script.js | obo eval <tabId> --stdin
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk);
+    expression = Buffer.concat(chunks).toString("utf-8");
+  } else if (rest.includes("-f") || rest.includes("--file")) {
+    // Read from file: obo eval <tabId> -f /tmp/script.js
+    const fIdx = rest.indexOf("-f") !== -1 ? rest.indexOf("-f") : rest.indexOf("--file");
+    const filePath = rest[fIdx + 1];
+    if (!filePath) die("Usage: obo eval <tabId> -f <file>");
+    expression = readFileSync(resolve(filePath), "utf-8");
+  } else if (rest.includes("-b") || rest.includes("--base64")) {
+    // Base64 encoded: obo eval <tabId> -b <base64>
+    const bIdx = rest.indexOf("-b") !== -1 ? rest.indexOf("-b") : rest.indexOf("--base64");
+    const encoded = rest[bIdx + 1];
+    if (!encoded) die("Usage: obo eval <tabId> -b <base64-encoded-script>");
+    expression = Buffer.from(encoded, "base64").toString("utf-8");
+  } else {
+    // Direct: obo eval <tabId> "expression"
+    expression = rest.join(" ");
+  }
+
   if (!expression) die("Usage: obo eval <tabId> \"expression\"");
   const data = await api("/evaluate", { body: { tabId, expression } });
   console.log(JSON.stringify(data, null, 2));
@@ -174,6 +209,40 @@ export async function upload(args: string[]) {
 
   const data = await api("/upload", { body });
   console.log(JSON.stringify(data, null, 2));
+}
+
+// ── wait <tabId> [--load|--idle] [--timeout N] [--idle-time N] ──
+export async function wait(args: string[]) {
+  const tabId = requireTabId(args[0]);
+  const rest = args.slice(1);
+
+  let mode: "load" | "idle" | undefined;
+  let timeout: number | undefined;
+  let idleTime: number | undefined;
+
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "--load") mode = "load";
+    else if (rest[i] === "--idle") mode = "idle";
+    else if (rest[i] === "--timeout") timeout = parseInt(rest[++i], 10);
+    else if (rest[i] === "--idle-time") idleTime = parseInt(rest[++i], 10);
+  }
+
+  if (!mode) die("Usage: obo wait <tabId> --load|--idle [--timeout N] [--idle-time N]");
+
+  if (mode === "load") {
+    const body: { tabId: number; timeout?: number } = { tabId };
+    if (timeout) body.timeout = timeout;
+    const data = await api("/wait/load", { body });
+    console.log("Page load complete");
+    console.log(JSON.stringify(data, null, 2));
+  } else {
+    const body: { tabId: number; timeout?: number; idleTime?: number } = { tabId };
+    if (timeout) body.timeout = timeout;
+    if (idleTime) body.idleTime = idleTime;
+    const data = await api("/wait/idle", { body });
+    console.log("Network idle");
+    console.log(JSON.stringify(data, null, 2));
+  }
 }
 
 // ── helpers ─────────────────────────────────────────────────

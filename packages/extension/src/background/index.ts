@@ -9,6 +9,7 @@ import { DebuggerManager } from "./debugger-manager";
 import { CdpCommands } from "./cdp-commands";
 import { SnapshotManager } from "./snapshot";
 import { TabManager } from "./tab-manager";
+import { WaitManager } from "./wait-manager";
 
 const WS_URL = "ws://127.0.0.1:3333/ws";
 
@@ -22,6 +23,8 @@ const debuggerMgr = new DebuggerManager(() => {
 });
 
 const cdp = new CdpCommands(debuggerMgr);
+const waitManager = new WaitManager(debuggerMgr);
+cdp.setWaitManager(waitManager);
 const snapshot = new SnapshotManager(debuggerMgr);
 
 // --- WebSocket ---
@@ -57,6 +60,7 @@ function notifyContentScript(tabId: number, action: string, extra?: object): voi
 // Attach a tab: debugger + tab group + status bar
 async function attachTab(tabId: number): Promise<void> {
   await debuggerMgr.attach(tabId);
+  await waitManager.setupListeners(tabId);
   await tabManager.addToGroup(tabId);
   // Inject content script for status bar
   try {
@@ -73,6 +77,7 @@ async function attachTab(tabId: number): Promise<void> {
 // Detach a tab: debugger + tab group + status bar
 async function detachTab(tabId: number): Promise<void> {
   notifyContentScript(tabId, "hideBar");
+  waitManager.cleanup(tabId);
   await debuggerMgr.detach(tabId);
   await tabManager.removeFromGroup(tabId);
   await tabManager.cleanupGroup();
@@ -96,7 +101,6 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
       case "tab:new": {
         const newTab = await tabManager.newTab(command.url);
         await attachTab(newTab.id);
-        if (command.url) await waitForTabLoad(newTab.id);
         result = newTab;
         break;
       }
@@ -135,7 +139,6 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
 
       case "navigate":
         await cdp.navigate(command.tabId, command.url);
-        await waitForTabLoad(command.tabId);
         result = { ok: true };
         break;
 
@@ -212,6 +215,20 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
         break;
       }
 
+      case "wait:load": {
+        const { tabId, timeout = 10000 } = command;
+        await waitManager.waitForPageLoad(tabId, timeout);
+        result = { ok: true };
+        break;
+      }
+
+      case "wait:idle": {
+        const { tabId, timeout = 10000, idleTime = 500 } = command;
+        await waitManager.waitForNetworkIdle(tabId, timeout, idleTime);
+        result = { ok: true };
+        break;
+      }
+
       default:
         error = `Unknown command: ${(command as { action: string }).action}`;
     }
@@ -227,27 +244,6 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
     error,
   };
   wsClient.send(response);
-}
-
-function waitForTabLoad(tabId: number): Promise<void> {
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      chrome.tabs.onUpdated.removeListener(listener);
-      resolve();
-    }, 15_000);
-
-    const listener = (
-      updatedTabId: number,
-      changeInfo: chrome.tabs.TabChangeInfo,
-    ) => {
-      if (updatedTabId === tabId && changeInfo.status === "complete") {
-        chrome.tabs.onUpdated.removeListener(listener);
-        clearTimeout(timeout);
-        setTimeout(resolve, 300);
-      }
-    };
-    chrome.tabs.onUpdated.addListener(listener);
-  });
 }
 
 const wsClient = new WsClient(

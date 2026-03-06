@@ -12,6 +12,7 @@ import {
   scroll,
   evaluate,
   upload,
+  wait,
 } from "./commands.js";
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
@@ -23,11 +24,13 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   snapshot: (args) => snapshot(args),
   screenshot: (args) => screenshot(args),
   open: (args) => open(args),
+  navigate: (args) => open(args),   // alias for open
   click: (args) => click(args),
   type: (args) => type(args),
   scroll: (args) => scroll(args),
   eval: (args) => evaluate(args),
   upload: (args) => upload(args),
+  wait: (args) => wait(args),
 };
 
 export const SUBCOMMANDS = new Set(Object.keys(COMMANDS));
@@ -69,11 +72,16 @@ function printUsage() {
     snapshot <tabId> [-i]         Accessibility tree (-i: interactive only)
     screenshot <tabId> [-o file]  Take a screenshot
     open <tabId> <url>            Navigate to URL
+    navigate <tabId> <url>        Navigate to URL (alias for open)
     click <tabId> <ref|x> [y]    Click element or coordinates
     type <tabId> <ref> "text"     Type into an element
     scroll <tabId> [--dy N]       Scroll the page
     eval <tabId> "expression"     Evaluate JavaScript
+    eval <tabId> -b <base64>      Eval base64-encoded script
+    eval <tabId> -f <file>        Eval script from file
+    eval <tabId> --stdin          Eval script from stdin
     upload <tabId> [ref] <file>  Upload file to input element
+    wait <tabId> --load|--idle   Wait for page state
 
   Options:
     --url <url>                   Server URL (default: http://127.0.0.1:3333)

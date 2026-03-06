@@ -83,6 +83,7 @@ Brings the tab to the foreground and attaches the debugger.
 
 ```bash
 obo open <tabId> "https://example.com"
+obo navigate <tabId> "https://example.com"  # alias for open
 ```
 
 Navigates an existing tab to a URL. Wait briefly, then snapshot to see the result.
@@ -112,11 +113,14 @@ document "GitHub"
 ### Screenshot
 
 ```bash
-obo screenshot <tabId> -o page.png    # save to file
-obo screenshot <tabId>                 # base64 to stdout
+obo screenshot <tabId>                 # save to temp file, print path (default)
+obo screenshot <tabId> -o page.png     # save to specific file
+obo screenshot <tabId> --base64        # output base64 to stdout
 ```
 
-Use screenshots when you need visual context. Save to file with `-o` for inspection.
+By default, screenshots are saved to `~/.obo/tmp/screenshots/` and the file path is printed. This is agent-friendly — you can use the Read tool to view the image directly.
+
+Use `-o` to save to a specific location, or `--base64` (or `-b`) for programmatic use.
 
 ### Click
 
@@ -148,11 +152,19 @@ obo scroll <tabId> --dx 300         # scroll right
 ### Evaluate JavaScript
 
 ```bash
-obo eval <tabId> "document.title"
-obo eval <tabId> "document.querySelectorAll('a').length"
+obo eval <tabId> "document.title"                    # direct expression
+obo eval <tabId> -f /tmp/script.js                   # from file
+obo eval <tabId> --stdin < script.js                 # from stdin
+obo eval <tabId> -b "ZG9jdW1lbnQudGl0bGU="           # base64-encoded
 ```
 
 Returns the result as JSON. Use for extracting data or performing actions not covered by other commands.
+
+**Shell quoting issues?** Complex JavaScript with nested quotes can break in the shell. Use one of these alternatives:
+
+- **`-f <file>`**: Read script from file (most reliable for complex code)
+- **`--stdin`**: Pipe script via stdin: `cat script.js | obo eval <tabId> --stdin`
+- **`-b <base64>`**: Base64-encode the script to bypass all shell escaping
 
 ## Ref Lifecycle
 
@@ -169,7 +181,7 @@ Refs (`@e0`, `@e1`, ...) are assigned per-snapshot. They become **invalid** afte
 | Command | Output |
 |---------|--------|
 | `snapshot` | Plain text (accessibility tree) |
-| `screenshot` | Binary PNG (with `-o`) or base64 |
+| `screenshot` | File path (default) or base64 (with `--base64`) |
 | `tabs` | JSON array |
 | `status` | JSON object |
 | All others | JSON object |

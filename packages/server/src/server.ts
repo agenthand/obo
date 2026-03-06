@@ -11,6 +11,7 @@ import { registerTypeRoute } from "./routes/type.js";
 import { registerScrollRoute } from "./routes/scroll.js";
 import { registerEvaluateRoute } from "./routes/evaluate.js";
 import { registerUploadRoute } from "./routes/upload.js";
+import { registerWaitRoute } from "./routes/wait.js";
 
 export interface ServerOptions {
   port: number;
@@ -63,6 +64,7 @@ export async function createServer(options: ServerOptions) {
   registerScrollRoute(app, wsHandler);
   registerEvaluateRoute(app, wsHandler);
   registerUploadRoute(app, wsHandler);
+  registerWaitRoute(app, wsHandler);
 
   await app.listen({ port, host });
 
