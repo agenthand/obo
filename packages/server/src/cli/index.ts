@@ -11,6 +11,7 @@ import {
   type,
   scroll,
   evaluate,
+  extract,
   upload,
   wait,
 } from "./commands.js";
@@ -29,6 +30,7 @@ const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   type: (args) => type(args),
   scroll: (args) => scroll(args),
   eval: (args) => evaluate(args),
+  extract: (args) => extract(args),
   upload: (args) => upload(args),
   wait: (args) => wait(args),
 };
@@ -80,6 +82,7 @@ function printUsage() {
     eval <tabId> -b <base64>      Eval base64-encoded script
     eval <tabId> -f <file>        Eval script from file
     eval <tabId> --stdin          Eval script from stdin
+    extract <tabId> [--format]    Extract page content (json|md)
     upload <tabId> [ref] <file>  Upload file to input element
     wait <tabId> --load|--idle   Wait for page state
 

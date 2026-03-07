@@ -3,6 +3,7 @@ import type { WaitManager } from "./wait-manager";
 
 export class CdpCommands {
   private waitManager?: WaitManager;
+  private selectAllModifierPromise?: Promise<number>;
 
   constructor(private dbg: DebuggerManager) {}
 
@@ -23,7 +24,18 @@ export class CdpCommands {
   }
 
   async navigate(tabId: number, url: string): Promise<void> {
-    await this.dbg.sendCommand(tabId, "Page.navigate", { url });
+    // Mark navigation intent before sending command to avoid event-order race.
+    this.waitManager?.prepareForNavigation(tabId);
+
+    const result = (await this.dbg.sendCommand(tabId, "Page.navigate", { url })) as {
+      errorText?: string;
+    };
+
+    if (result?.errorText) {
+      this.waitManager?.cancelPreparedNavigation(tabId);
+      throw new Error(`Navigation failed: ${result.errorText}`);
+    }
+
     // Always wait for navigation to complete
     if (this.waitManager) {
       await this.waitManager.waitForPageLoad(tabId);
@@ -140,6 +152,79 @@ export class CdpCommands {
     }
   }
 
+  async extract(tabId: number, format: "json" | "md" = "json"): Promise<unknown> {
+    const expression = `(() => {
+      const normalize = (s) => (s || "").replace(/\\s+/g, " ").trim();
+      const isVisible = (el) => {
+        const style = window.getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden") return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      };
+      const textOf = (el) => normalize(el.innerText || el.textContent || "");
+
+      const main = document.querySelector("main, article, [role='main']") || document.body;
+      const title = document.title || "";
+      const url = location.href;
+      const mainText = normalize(main ? (main.innerText || main.textContent || "") : "");
+
+      const headings = Array.from(document.querySelectorAll("h1,h2,h3"))
+        .map((el) => ({ level: Number(el.tagName.slice(1)), text: textOf(el) }))
+        .filter((h) => h.text)
+        .slice(0, 100);
+
+      const links = Array.from(document.querySelectorAll("a[href]"))
+        .filter((el) => isVisible(el))
+        .map((el) => ({ text: textOf(el), href: el.href }))
+        .filter((link) => !!link.href)
+        .slice(0, 200);
+
+      const buttons = Array.from(
+        document.querySelectorAll("button, [role='button'], input[type='button'], input[type='submit']")
+      )
+        .filter((el) => isVisible(el))
+        .map((el) => ({
+          text: textOf(el),
+          type: el.tagName.toLowerCase() === "input" ? (el.getAttribute("type") || "input") : "button",
+          disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
+        }))
+        .slice(0, 100);
+
+      const inputs = Array.from(document.querySelectorAll("input, textarea, select"))
+        .filter((el) => isVisible(el))
+        .map((el) => ({
+          tag: el.tagName.toLowerCase(),
+          type: el.getAttribute("type") || (el.tagName.toLowerCase() === "textarea" ? "textarea" : el.tagName.toLowerCase()),
+          name: el.getAttribute("name") || "",
+          id: el.id || "",
+          placeholder: el.getAttribute("placeholder") || "",
+          required: !!el.required || el.getAttribute("aria-required") === "true",
+          disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
+        }))
+        .slice(0, 150);
+
+      const forms = Array.from(document.querySelectorAll("form"))
+        .filter((el) => isVisible(el))
+        .map((el, index) => ({
+          index,
+          id: el.id || "",
+          action: el.getAttribute("action") || "",
+          method: (el.getAttribute("method") || "get").toLowerCase(),
+          inputCount: el.querySelectorAll("input,textarea,select").length,
+          buttonCount: el.querySelectorAll("button,input[type='submit']").length,
+        }))
+        .slice(0, 50);
+
+      return { title, url, mainText, headings, links, buttons, inputs, forms };
+    })()`;
+
+    const extracted = await this.evaluate(tabId, expression) as ExtractPayload;
+    if (format === "md") {
+      return this.buildMarkdownFromExtract(extracted);
+    }
+    return extracted;
+  }
+
   async resolveNodeCoordinates(
     tabId: number,
     backendNodeId: number,
@@ -216,17 +301,20 @@ export class CdpCommands {
     // Focus the element
     await this.focusNode(tabId, backendNodeId);
 
+    const selectAllModifier = await this.getSelectAllModifier();
+
     // Select all existing text
     await this.dbg.sendCommand(tabId, "Input.dispatchKeyEvent", {
       type: "keyDown",
       key: "a",
       code: "KeyA",
-      modifiers: 2, // Ctrl/Cmd
+      modifiers: selectAllModifier,
     });
     await this.dbg.sendCommand(tabId, "Input.dispatchKeyEvent", {
       type: "keyUp",
       key: "a",
       code: "KeyA",
+      modifiers: selectAllModifier,
     });
 
     // Delete selected text
@@ -250,4 +338,75 @@ export class CdpCommands {
       await this.waitManager.waitForNavigationOrStabilization(tabId);
     }
   }
+
+  private async getSelectAllModifier(): Promise<number> {
+    if (!this.selectAllModifierPromise) {
+      this.selectAllModifierPromise = chrome.runtime
+        .getPlatformInfo()
+        .then(({ os }) => (os === "mac" ? 4 : 2));
+    }
+    return this.selectAllModifierPromise;
+  }
+
+  private buildMarkdownFromExtract(extracted: ExtractPayload): string {
+    const lines: string[] = [];
+    lines.push(`# ${extracted.title || "Untitled"}`);
+    lines.push("");
+    lines.push(`- URL: ${extracted.url || ""}`);
+    lines.push("");
+
+    if (extracted.headings?.length) {
+      lines.push("## Headings");
+      lines.push("");
+      for (const heading of extracted.headings.slice(0, 50)) {
+        lines.push(`- H${heading.level}: ${heading.text}`);
+      }
+      lines.push("");
+    }
+
+    if (extracted.mainText) {
+      lines.push("## Main Content");
+      lines.push("");
+      lines.push(extracted.mainText.slice(0, 8000));
+      lines.push("");
+    }
+
+    if (extracted.links?.length) {
+      lines.push("## Links");
+      lines.push("");
+      for (const link of extracted.links.slice(0, 100)) {
+        const label = link.text || link.href;
+        lines.push(`- [${label}](${link.href})`);
+      }
+      lines.push("");
+    }
+
+    return lines.join("\n").trim();
+  }
 }
+
+type ExtractPayload = {
+  title?: string;
+  url?: string;
+  mainText?: string;
+  headings?: Array<{ level: number; text: string }>;
+  links?: Array<{ text: string; href: string }>;
+  buttons?: Array<{ text: string; type: string; disabled: boolean }>;
+  inputs?: Array<{
+    tag: string;
+    type: string;
+    name: string;
+    id: string;
+    placeholder: string;
+    required: boolean;
+    disabled: boolean;
+  }>;
+  forms?: Array<{
+    index: number;
+    id: string;
+    action: string;
+    method: string;
+    inputCount: number;
+    buttonCount: number;
+  }>;
+};

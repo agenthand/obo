@@ -1,14 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import type { WsHandler } from "../ws-handler.js";
+import { sendError } from "./error-response.js";
 
 export function registerWaitRoute(app: FastifyInstance, ws: WsHandler) {
   app.post<{ Body: { tabId: number; timeout?: number } }>("/wait/load", async (req, reply) => {
     if (!ws.connected) {
-      return reply.code(503).send({ error: "Extension not connected" });
+      return sendError(reply, 503, "EXTENSION_NOT_CONNECTED", "Extension not connected");
     }
     const { tabId, timeout } = req.body;
     if (!tabId) {
-      return reply.code(400).send({ error: "tabId is required" });
+      return sendError(reply, 400, "TAB_ID_REQUIRED", "tabId is required");
     }
     return ws.sendCommand({ action: "wait:load", tabId, timeout });
   });
@@ -17,11 +18,11 @@ export function registerWaitRoute(app: FastifyInstance, ws: WsHandler) {
     "/wait/idle",
     async (req, reply) => {
       if (!ws.connected) {
-        return reply.code(503).send({ error: "Extension not connected" });
+        return sendError(reply, 503, "EXTENSION_NOT_CONNECTED", "Extension not connected");
       }
       const { tabId, timeout, idleTime } = req.body;
       if (!tabId) {
-        return reply.code(400).send({ error: "tabId is required" });
+        return sendError(reply, 400, "TAB_ID_REQUIRED", "tabId is required");
       }
       return ws.sendCommand({ action: "wait:idle", tabId, timeout, idleTime });
     },

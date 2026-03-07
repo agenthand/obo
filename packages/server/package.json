@@ -1,6 +1,6 @@
 {
   "name": "@agenthand/obo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "bin": {
     "obo": "./dist/bin/obo.js"
@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fastify/websocket": "^11.0.2",
@@ -22,6 +23,8 @@
     "@types/node": "^25.3.3",
     "@types/ws": "^8.18.1",
     "tsx": "^4.19.2",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8",
+    "ws": "^8.18.3"
   }
 }

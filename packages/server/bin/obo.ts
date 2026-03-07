@@ -25,11 +25,13 @@ function printHelp() {
     close <tabId>                 Close a tab
     attach <tabId>                Activate a tab
     snapshot <tabId> [-i]         Accessibility tree (-i: interactive only)
+    extract <tabId> [--format]    Extract page content (json|md)
     screenshot <tabId> [-o file]  Take a screenshot
     open <tabId> <url>            Navigate to URL
     click <tabId> <ref|x> [y]    Click element or coordinates
     type <tabId> <ref> "text"     Type into an element
     scroll <tabId> [--dy N]       Scroll the page
+    wait <tabId> --load|--idle    Wait for page load/network idle
     eval <tabId> "expression"     Evaluate JavaScript
 
   Command options:

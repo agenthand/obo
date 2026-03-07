@@ -37,6 +37,7 @@ obo snapshot <id> -i  → verify the result
 ```
 
 Always re-snapshot after any interaction — element refs (`@e1`, `@e2`, ...) are invalidated when the page changes.
+Each snapshot includes `snapshotId` for traceability.
 
 ## Commands
 
@@ -110,6 +111,17 @@ document "GitHub"
 
 **Always use `-i`** unless you need the full page structure. It dramatically reduces output size.
 
+### Extract (Normalized Page Content)
+
+```bash
+obo extract <tabId>                    # JSON (default)
+obo extract <tabId> --format json
+obo extract <tabId> --format md
+```
+
+Use `extract` for read-heavy tasks (summaries, lead discovery, content review).
+Use `snapshot -i` for interaction-heavy tasks.
+
 ### Screenshot
 
 ```bash
@@ -149,6 +161,15 @@ obo scroll <tabId> --dy 500 --ref @e1  # scroll within element
 obo scroll <tabId> --dx 300         # scroll right
 ```
 
+### Wait
+
+```bash
+obo wait <tabId> --load [--timeout 10000]
+obo wait <tabId> --idle [--timeout 10000] [--idle-time 500]
+```
+
+`wait` returns structured JSON fields (`ok`, `timedOut`, plus mode-specific metadata).
+
 ### Evaluate JavaScript
 
 ```bash
@@ -176,11 +197,25 @@ Refs (`@e0`, `@e1`, ...) are assigned per-snapshot. They become **invalid** afte
 
 **Always re-snapshot** before using refs. Using stale refs will fail or target the wrong element.
 
+## Error Codes and Recovery
+
+Most failures return `{ error, code }`. Handle by `code`, not only message text.
+
+- `EXTENSION_NOT_CONNECTED`: run `obo status`, ensure extension/server are active, then retry.
+- `TAB_ID_REQUIRED`: run `obo tabs`, select a valid tab, retry.
+- `TARGET_REQUIRED`: run fresh `obo snapshot <tabId> -i`, then retry with a new `@e*`.
+- `URL_REQUIRED` / `TEXT_REQUIRED` / `FILES_REQUIRED` / `EXPRESSION_REQUIRED`: fix payload and retry.
+- `REQUEST_TIMEOUT`: retry once with smaller scope.
+- `INTERNAL_ERROR`: stop and report route + payload summary.
+
+Reference: `docs/ERROR_CODES.md`.
+
 ## Output Formats
 
 | Command | Output |
 |---------|--------|
 | `snapshot` | Plain text (accessibility tree) |
+| `extract --format md` | Plain text (Markdown) |
 | `screenshot` | File path (default) or base64 (with `--base64`) |
 | `tabs` | JSON array |
 | `status` | JSON object |

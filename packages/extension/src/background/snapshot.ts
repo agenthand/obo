@@ -53,6 +53,8 @@ export class SnapshotManager {
     tabId: number,
     interactiveOnly = false,
   ): Promise<SnapshotResult> {
+    const snapshotId = crypto.randomUUID();
+
     // Reset refs for this tab
     this.refCounter = 0;
     const refMap = new Map<string, { backendNodeId: number; role: string; name: string }>();
@@ -77,19 +79,21 @@ export class SnapshotManager {
     const root = result.nodes[0];
     if (!root) {
       return {
+        snapshotId,
         url: tab.url || "",
         title: tab.title || "",
         tree: [],
-        text: "",
+        text: this.serializeTree(snapshotId, [], tab.url || "", tab.title || ""),
         refs: {},
       };
     }
 
     // Convert to our format
     const tree = this.buildTree(root, nodeMap, interactiveOnly, refMap);
-    const text = this.serializeTree(tree, tab.url || "", tab.title || "");
+    const text = this.serializeTree(snapshotId, tree, tab.url || "", tab.title || "");
 
     return {
+      snapshotId,
       url: tab.url || "",
       title: tab.title || "",
       tree,
@@ -186,11 +190,13 @@ export class SnapshotManager {
   }
 
   private serializeTree(
+    snapshotId: string,
     nodes: SnapshotNode[],
     url: string,
     title: string,
   ): string {
     const lines: string[] = [];
+    lines.push(`snapshotId: ${snapshotId}`);
     lines.push(`url: ${url}`);
     lines.push(`title: ${title}`);
     lines.push("");

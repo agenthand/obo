@@ -62,6 +62,7 @@ Once installed, Claude Code will automatically use `obo` when tasks involve brow
 Add the `obo` CLI commands to your agent's system prompt. The CLI outputs structured text that's easy for LLMs to parse:
 
 - `obo snapshot` returns an accessibility tree (plain text)
+- `obo extract` returns normalized page content (JSON or Markdown)
 - `obo screenshot -o file.png` saves a screenshot
 - All other commands return JSON
 
@@ -86,10 +87,12 @@ Tab Management:
 
 Interaction:
   obo snapshot <tabId> [-i]        Get accessibility tree (-i = interactive only)
+  obo extract <tabId> [--format]   Extract page content (json|md)
   obo screenshot <tabId> [-o file] Capture screenshot (saves PNG or base64)
   obo click <tabId> <ref|x> [y]   Click an element (@e1) or coordinates (100 200)
   obo type <tabId> <ref> "text"    Type text into an element [--submit]
   obo scroll <tabId>               Scroll [--dy N] [--dx N] [--ref @e1]
+  obo wait <tabId> --load|--idle   Wait for page load/network idle
   obo eval <tabId> "expression"    Evaluate JavaScript in the page
 
 Global Options:
@@ -123,6 +126,17 @@ $ obo click 123 @e3
 ```
 
 Refs are invalidated when the page changes — always re-snapshot after navigation or interaction.
+Snapshots include `snapshotId` for traceability across agent steps.
+
+## Error Handling
+
+Most validation and connectivity failures return:
+
+```json
+{ "error": "message", "code": "ERROR_CODE" }
+```
+
+See [docs/ERROR_CODES.md](docs/ERROR_CODES.md) for code meanings and recommended recovery actions.
 
 ## Architecture
 

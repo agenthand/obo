@@ -6,11 +6,23 @@ interface NavigationState {
   loadComplete: boolean;
   pendingRequests: Set<string>;
   networkEnabled: boolean;
+  networkRequestsSeen: number;
 }
 
 export interface WaitResult {
   navigated: boolean;
   timedOut: boolean;
+}
+
+export interface PageLoadWaitResult {
+  timedOut: boolean;
+  fallbackUsed: boolean;
+}
+
+export interface NetworkIdleWaitResult {
+  timedOut: boolean;
+  observedRequests: number;
+  pendingRequests: number;
 }
 
 export class WaitManager {
@@ -40,6 +52,7 @@ export class WaitManager {
       loadComplete: true,
       pendingRequests: new Set(),
       networkEnabled: false,
+      networkRequestsSeen: 0,
     });
 
     // Set up event listeners
@@ -66,6 +79,7 @@ export class WaitManager {
         if (state.networkEnabled) {
           const reqParams = params as { requestId: string };
           state.pendingRequests.add(reqParams.requestId);
+          state.networkRequestsSeen += 1;
         }
       } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed") {
         if (state.networkEnabled) {
@@ -76,6 +90,30 @@ export class WaitManager {
     };
 
     listeners.add(listener);
+  }
+
+  /**
+   * Mark that a navigation is about to happen.
+   * This prevents waitForPageLoad() from returning early before CDP events arrive.
+   */
+  prepareForNavigation(tabId: number): void {
+    const state = this.navigationStates.get(tabId);
+    if (!state) {
+      throw new Error(`Tab ${tabId} not initialized`);
+    }
+
+    state.isNavigating = true;
+    state.navigationStartTime = Date.now();
+    state.loadComplete = false;
+  }
+
+  cancelPreparedNavigation(tabId: number): void {
+    const state = this.navigationStates.get(tabId);
+    if (!state) return;
+
+    state.isNavigating = false;
+    state.navigationStartTime = null;
+    state.loadComplete = true;
   }
 
   async waitForNavigationOrStabilization(
@@ -107,8 +145,8 @@ export class WaitManager {
     if (state.isNavigating) {
       // Navigation detected, wait for it to complete
       console.log(`[WaitManager] Navigation detected, waiting for completion...`);
-      await this.waitForPageLoad(tabId, navigationTimeout);
-      return { navigated: true, timedOut: false };
+      const waitResult = await this.waitForPageLoad(tabId, navigationTimeout);
+      return { navigated: true, timedOut: waitResult.timedOut };
     } else {
       // No navigation, wait for DOM stabilization
       console.log(`[WaitManager] No navigation detected, waiting for stabilization...`);
@@ -117,7 +155,7 @@ export class WaitManager {
     }
   }
 
-  async waitForPageLoad(tabId: number, timeout = 10000): Promise<void> {
+  async waitForPageLoad(tabId: number, timeout = 10000): Promise<PageLoadWaitResult> {
     const state = this.navigationStates.get(tabId);
     if (!state) {
       throw new Error(`Tab ${tabId} not initialized`);
@@ -126,30 +164,33 @@ export class WaitManager {
     // If already loaded, return immediately
     if (state.loadComplete && !state.isNavigating) {
       console.log(`[WaitManager] Page already loaded on tab ${tabId}`);
-      return;
+      return { timedOut: false, fallbackUsed: false };
     }
 
     // Wait for load event or timeout
     const startTime = Date.now();
     while (Date.now() - startTime < timeout) {
       if (state.loadComplete) {
+        state.isNavigating = false;
+        state.navigationStartTime = null;
         console.log(`[WaitManager] Page load completed on tab ${tabId}`);
-        return;
+        return { timedOut: false, fallbackUsed: false };
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
 
     // Fallback to chrome.tabs.onUpdated
     console.log(`[WaitManager] CDP load event timeout, falling back to chrome.tabs.onUpdated`);
-    await this.waitForTabLoadFallback(tabId, timeout);
+    const timedOut = await this.waitForTabLoadFallback(tabId, timeout);
+    return { timedOut, fallbackUsed: true };
   }
 
-  private waitForTabLoadFallback(tabId: number, timeout: number): Promise<void> {
+  private waitForTabLoadFallback(tabId: number, timeout: number): Promise<boolean> {
     return new Promise((resolve) => {
       const timeoutId = setTimeout(() => {
         chrome.tabs.onUpdated.removeListener(listener);
         console.log(`[WaitManager] Fallback timeout on tab ${tabId}`);
-        resolve();
+        resolve(true);
       }, timeout);
 
       const listener = (
@@ -160,7 +201,7 @@ export class WaitManager {
           chrome.tabs.onUpdated.removeListener(listener);
           clearTimeout(timeoutId);
           console.log(`[WaitManager] Fallback detected load complete on tab ${tabId}`);
-          setTimeout(resolve, 300);
+          setTimeout(() => resolve(false), 300);
         }
       };
       chrome.tabs.onUpdated.addListener(listener);
@@ -171,7 +212,7 @@ export class WaitManager {
     tabId: number,
     timeout = 10000,
     idleTime = 500,
-  ): Promise<void> {
+  ): Promise<NetworkIdleWaitResult> {
     const state = this.navigationStates.get(tabId);
     if (!state) {
       throw new Error(`Tab ${tabId} not initialized`);
@@ -185,18 +226,28 @@ export class WaitManager {
 
     const startTime = Date.now();
     let lastActivityTime = Date.now();
+    const startSeen = state.networkRequestsSeen;
 
     while (Date.now() - startTime < timeout) {
       if (state.pendingRequests.size > 0) {
         lastActivityTime = Date.now();
       } else if (Date.now() - lastActivityTime >= idleTime) {
         console.log(`[WaitManager] Network idle on tab ${tabId}`);
-        return;
+        return {
+          timedOut: false,
+          observedRequests: state.networkRequestsSeen - startSeen,
+          pendingRequests: state.pendingRequests.size,
+        };
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
     console.log(`[WaitManager] Network idle timeout on tab ${tabId}`);
+    return {
+      timedOut: true,
+      observedRequests: state.networkRequestsSeen - startSeen,
+      pendingRequests: state.pendingRequests.size,
+    };
   }
 
   private async enableNetworkDomain(tabId: number): Promise<void> {

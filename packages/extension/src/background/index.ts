@@ -200,6 +200,10 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
         result = await cdp.evaluate(command.tabId, command.expression);
         break;
 
+      case "extract":
+        result = await cdp.extract(command.tabId, command.format ?? "json");
+        break;
+
       case "upload": {
         const { tabId, files, ref } = command;
         if (ref) {
@@ -217,15 +221,15 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
 
       case "wait:load": {
         const { tabId, timeout = 10000 } = command;
-        await waitManager.waitForPageLoad(tabId, timeout);
-        result = { ok: true };
+        const waitResult = await waitManager.waitForPageLoad(tabId, timeout);
+        result = { ok: !waitResult.timedOut, ...waitResult };
         break;
       }
 
       case "wait:idle": {
         const { tabId, timeout = 10000, idleTime = 500 } = command;
-        await waitManager.waitForNetworkIdle(tabId, timeout, idleTime);
-        result = { ok: true };
+        const waitResult = await waitManager.waitForNetworkIdle(tabId, timeout, idleTime);
+        result = { ok: !waitResult.timedOut, ...waitResult };
         break;
       }
 

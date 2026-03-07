@@ -183,6 +183,33 @@ export async function evaluate(args: string[]) {
   console.log(JSON.stringify(data, null, 2));
 }
 
+// ── extract <tabId> [--format json|md] ───────────────────────
+export async function extract(args: string[]) {
+  const tabId = requireTabId(args[0]);
+  const rest = args.slice(1);
+
+  let format: "json" | "md" = "json";
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === "--format" && rest[i + 1]) {
+      const value = rest[i + 1];
+      if (value === "json" || value === "md") {
+        format = value;
+      } else {
+        die("Usage: obo extract <tabId> [--format json|md]");
+      }
+      i++;
+    }
+  }
+
+  const result = await api(`/extract?tabId=${tabId}&format=${format}`);
+  if (format === "md") {
+    process.stdout.write(String(result));
+    if (!String(result).endsWith("\n")) process.stdout.write("\n");
+    return;
+  }
+  console.log(JSON.stringify(result, null, 2));
+}
+
 // ── upload <tabId> [ref] <file...> ───────────────────────────
 export async function upload(args: string[]) {
   const tabId = requireTabId(args[0]);
@@ -232,15 +259,24 @@ export async function wait(args: string[]) {
   if (mode === "load") {
     const body: { tabId: number; timeout?: number } = { tabId };
     if (timeout) body.timeout = timeout;
-    const data = await api("/wait/load", { body });
-    console.log("Page load complete");
+    const data = await api("/wait/load", { body }) as {
+      ok: boolean;
+      timedOut?: boolean;
+      fallbackUsed?: boolean;
+    };
+    console.log(data.timedOut ? "Page load wait timed out" : "Page load complete");
     console.log(JSON.stringify(data, null, 2));
   } else {
     const body: { tabId: number; timeout?: number; idleTime?: number } = { tabId };
     if (timeout) body.timeout = timeout;
     if (idleTime) body.idleTime = idleTime;
-    const data = await api("/wait/idle", { body });
-    console.log("Network idle");
+    const data = await api("/wait/idle", { body }) as {
+      ok: boolean;
+      timedOut?: boolean;
+      observedRequests?: number;
+      pendingRequests?: number;
+    };
+    console.log(data.timedOut ? "Network idle wait timed out" : "Network idle");
     console.log(JSON.stringify(data, null, 2));
   }
 }

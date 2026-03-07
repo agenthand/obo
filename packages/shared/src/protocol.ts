@@ -58,6 +58,7 @@ export type ExtensionCommand =
   | { action: "type"; tabId: number; ref?: string; text: string; submit?: boolean }
   | { action: "scroll"; tabId: number; deltaX?: number; deltaY?: number; ref?: string }
   | { action: "evaluate"; tabId: number; expression: string }
+  | { action: "extract"; tabId: number; format?: "json" | "md" }
   | { action: "upload"; tabId: number; files: string[]; ref?: string }
   | { action: "wait:load"; tabId: number; timeout?: number }
   | { action: "wait:idle"; tabId: number; timeout?: number; idleTime?: number };

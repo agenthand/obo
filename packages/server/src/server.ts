@@ -10,6 +10,7 @@ import { registerClickRoute } from "./routes/click.js";
 import { registerTypeRoute } from "./routes/type.js";
 import { registerScrollRoute } from "./routes/scroll.js";
 import { registerEvaluateRoute } from "./routes/evaluate.js";
+import { registerExtractRoute } from "./routes/extract.js";
 import { registerUploadRoute } from "./routes/upload.js";
 import { registerWaitRoute } from "./routes/wait.js";
 
@@ -63,6 +64,7 @@ export async function createServer(options: ServerOptions) {
   registerTypeRoute(app, wsHandler);
   registerScrollRoute(app, wsHandler);
   registerEvaluateRoute(app, wsHandler);
+  registerExtractRoute(app, wsHandler);
   registerUploadRoute(app, wsHandler);
   registerWaitRoute(app, wsHandler);
 

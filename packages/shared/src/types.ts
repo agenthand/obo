@@ -28,6 +28,7 @@ export interface SnapshotNode {
 }
 
 export interface SnapshotResult {
+  snapshotId: string;
   url: string;
   title: string;
   tree: SnapshotNode[];
@@ -43,7 +44,19 @@ export interface StatusResponse {
 
 export interface ErrorResponse {
   error: string;
+  code?: ErrorCode;
 }
+
+export type ErrorCode =
+  | "EXTENSION_NOT_CONNECTED"
+  | "TAB_ID_REQUIRED"
+  | "URL_REQUIRED"
+  | "TEXT_REQUIRED"
+  | "EXPRESSION_REQUIRED"
+  | "FILES_REQUIRED"
+  | "TARGET_REQUIRED"
+  | "REQUEST_TIMEOUT"
+  | "INTERNAL_ERROR";
 
 export interface ClickRequest {
   ref?: string;
