@@ -4,6 +4,9 @@
   "private": true,
   "description": "Open browser operator - control your browser via HTTP API",
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": ["esbuild"],
+    "overrides": {
+      "@crxjs/vite-plugin>rollup": "2.80.0"
+    }
   }
 }

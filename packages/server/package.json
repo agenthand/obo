@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@fastify/websocket": "^11.0.2",
-    "fastify": "^5.2.1"
+    "fastify": "^5.8.2"
   },
   "devDependencies": {
     "@obo/shared": "workspace:*",
@@ -24,7 +24,7 @@
     "@types/ws": "^8.18.1",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8",
+    "vitest": "^4.0.18",
     "ws": "^8.18.3"
   }
 }
