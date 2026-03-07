@@ -15,6 +15,7 @@ obo tabs                    # List open tabs
 obo snapshot <tabId> -i     # Get interactive elements
 obo click <tabId> @e1       # Click an element
 obo type <tabId> @e2 "hi"   # Type into a field
+obo extract <tabId> --format md  # Extract page content as markdown
 ```
 
 ## Requirements
@@ -37,7 +38,39 @@ obo type <tabId> @e2 "hi"   # Type into a field
 | `obo click <tabId> <ref\|x> [y]` | Click element or coordinates |
 | `obo type <tabId> <ref> "text"` | Type into an element |
 | `obo scroll <tabId> [--dy N]` | Scroll the page |
+| `obo wait <tabId> [--load\|--idle]` | Wait for load/network idle |
+| `obo extract <tabId> [--format json\|md]` | Extract normalized page content |
 | `obo eval <tabId> "expr"` | Evaluate JavaScript |
+
+## Recommended Workflow
+
+```bash
+obo tabs
+obo snapshot <tabId> -i
+# interact: click/type/scroll
+obo snapshot <tabId> -i
+```
+
+Element refs (`@e1`, `@e2`, ...) are snapshot-scoped. Re-snapshot after interactions or navigation.  
+Each snapshot includes `snapshotId` for traceability.
+
+## Error Handling
+
+Most failures return:
+
+```json
+{ "error": "...", "code": "..." }
+```
+
+Handle by `code`:
+
+- `EXTENSION_NOT_CONNECTED`: ensure extension/server are running, then retry.
+- `TAB_ID_REQUIRED` / `TAB_NOT_FOUND`: refresh tab list and retry with valid tabId.
+- `TARGET_REQUIRED`: take a fresh snapshot and use a new `@e*`.
+- `REQUEST_TIMEOUT`: retry with a narrower step.
+- `INTERNAL_ERROR`: stop and inspect route/payload.
+
+Full table: `docs/ERROR_CODES.md` in the repository.
 
 ## Claude Code Skill
 
