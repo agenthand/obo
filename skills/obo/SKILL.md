@@ -19,6 +19,8 @@ Check with:
 obo status
 ```
 
+`obo status` only checks connectivity; it does not auto-start the server.
+
 If the server is not running, start it:
 
 ```bash

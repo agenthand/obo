@@ -18,6 +18,8 @@ obo type <tabId> @e2 "hi"   # Type into a field
 obo extract <tabId> --format md  # Extract page content as markdown
 ```
 
+Note: `obo status` checks connectivity only. It does not auto-start the server.
+
 ## Requirements
 
 - Chrome with the [Open Browser Operator extension](https://github.com/agenthand/obo) installed

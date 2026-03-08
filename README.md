@@ -35,6 +35,7 @@ obo
 ```
 
 The extension connects automatically.
+CLI commands require a running server. `obo status` checks connectivity only and does not auto-start the server.
 
 ### 4. Try It
 
