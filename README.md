@@ -24,7 +24,7 @@ Load unpacked from `packages/extension/dist`, or install from the Chrome Web Sto
 ### 2. Install the Server + CLI
 
 ```bash
-npm install -g @obo/server
+npm install -g @agenthand/obo
 ```
 
 ### 3. Start the Server
@@ -52,7 +52,7 @@ obo type <tabId> @e3 "hello"    # type into a field
 Install the skill:
 
 ```bash
-npx skills add open-browser-operator/obo
+npx skills add agenthand/obo
 ```
 
 Once installed, Claude Code will automatically use `obo` when tasks involve browsing — "check my email", "fill out this form", "open twitter", etc.
@@ -63,8 +63,27 @@ Add the `obo` CLI commands to your agent's system prompt. The CLI outputs struct
 
 - `obo snapshot` returns an accessibility tree (plain text)
 - `obo extract` returns normalized page content (JSON or Markdown)
-- `obo screenshot -o file.png` saves a screenshot
+- `obo screenshot` saves a PNG to a temp path and prints the path
 - All other commands return JSON
+
+### Publishing Your Own Skill on skills.sh
+
+You do not manually upload a package to `skills.sh`.
+
+1. Put your skill in a public GitHub repo (for example: `skills/my-skill/SKILL.md`)
+2. Install directly from GitHub:
+
+```bash
+npx skills add <owner>/<repo>
+# install one specific skill in a multi-skill repo:
+npx skills add <owner>/<repo> --skill <skill-name>
+# or install a direct skill folder URL:
+npx skills add https://github.com/<owner>/<repo>/tree/main/<path-to-skill>
+```
+
+3. Share that same install command with others
+
+`skills.sh` can discover community skills from what people install with `npx skills add`, so distribution is repo-first.
 
 ## CLI Reference
 
@@ -74,6 +93,8 @@ Usage: obo [command] [options]
 Server:
   obo                              Start the server (default)
   obo server [--port N] [--host H] Start with options
+  --token <token>                  Enable Bearer token auth (server mode)
+  --verbose                        Enable verbose server logs
 
 Browser:
   obo status                       Show connection status and active sessions
@@ -84,27 +105,28 @@ Tab Management:
   obo close <tabId>                Close a tab
   obo attach <tabId>               Activate and attach to a tab
   obo open <tabId> <url>           Navigate a tab to a URL
+  obo navigate <tabId> <url>       Alias for open
 
 Interaction:
   obo snapshot <tabId> [-i]        Get accessibility tree (-i = interactive only)
   obo extract <tabId> [--format]   Extract page content (json|md)
-  obo screenshot <tabId> [-o file] Capture screenshot (saves PNG or base64)
+  obo screenshot <tabId> [-o file] [--base64] Save screenshot (temp file by default)
   obo click <tabId> <ref|x> [y]   Click an element (@e1) or coordinates (100 200)
   obo type <tabId> <ref> "text"    Type text into an element [--submit]
   obo scroll <tabId>               Scroll [--dy N] [--dx N] [--ref @e1]
+  obo upload <tabId> [ref] <file...> Upload local file(s) to an input
   obo wait <tabId> --load|--idle   Wait for page load/network idle
   obo eval <tabId> "expression"    Evaluate JavaScript in the page
+  obo eval <tabId> -f <file>       Evaluate JavaScript from file
+  obo eval <tabId> --stdin         Evaluate JavaScript from stdin
+  obo eval <tabId> -b <base64>     Evaluate base64-encoded JavaScript
 
 Global Options:
   --url <url>                      Server URL (default: http://127.0.0.1:3333)
-  --token <token>                  Bearer token for authentication
 
 Environment Variables:
   OBO_URL                          Server URL override
   OBO_TOKEN                        Bearer token
-  OBO_PORT                         Server port (default: 3333)
-  OBO_HOST                         Server host (default: 127.0.0.1)
-  OBO_VERBOSE                      Enable verbose logging
 ```
 
 ### Element References
@@ -189,7 +211,7 @@ TypeScript types shared between server and extension:
 ## Development
 
 ```bash
-git clone https://github.com/anthropics/open-browser-operator.git
+git clone https://github.com/agenthand/obo.git
 cd open-browser-operator
 pnpm install
 pnpm build
