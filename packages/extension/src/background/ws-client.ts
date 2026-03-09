@@ -5,44 +5,96 @@ import type {
 
 type MessageHandler = (msg: ServerToExtensionMessage) => void;
 
-const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 16000];
 const PING_INTERVAL = 20_000;
+
+interface WsClientOptions {
+  reconnectIntervalMs?: number;
+  enabled?: boolean;
+}
 
 export class WsClient {
   private ws: WebSocket | null = null;
   private url: string;
   private onMessage: MessageHandler;
   private onStatusChange: (connected: boolean) => void;
+  private enabled: boolean;
+  private reconnectIntervalMs: number;
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private manualClose = false;
   private _connected = false;
 
   constructor(
     url: string,
     onMessage: MessageHandler,
     onStatusChange: (connected: boolean) => void,
+    options: WsClientOptions = {},
   ) {
     this.url = url;
     this.onMessage = onMessage;
     this.onStatusChange = onStatusChange;
+    this.enabled = options.enabled ?? true;
+    this.reconnectIntervalMs = options.reconnectIntervalMs ?? 3000;
   }
 
   get connected(): boolean {
     return this._connected;
   }
 
-  connect(): void {
-    this.cleanup();
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
 
+  get currentUrl(): string {
+    return this.url;
+  }
+
+  get retryInterval(): number {
+    return this.reconnectIntervalMs;
+  }
+
+  setUrl(url: string): void {
+    if (this.url === url) return;
+    this.url = url;
+    if (this.enabled) {
+      this.reconnectNow();
+    }
+  }
+
+  setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    if (enabled) {
+      this.reconnectNow();
+    } else {
+      this.disconnect();
+    }
+  }
+
+  connect(): void {
+    if (!this.enabled) return;
+    if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) {
+      return;
+    }
+    this.cleanupTimers();
+
+    let socket: WebSocket;
     try {
-      this.ws = new WebSocket(this.url);
+      socket = new WebSocket(this.url);
     } catch {
       this.scheduleReconnect();
       return;
     }
+    this.ws = socket;
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (this.ws !== socket) return;
+      if (!this.enabled) {
+        this.manualClose = true;
+        socket.close();
+        return;
+      }
       console.log("[OBO] WebSocket connected");
       this._connected = true;
       this.reconnectAttempt = 0;
@@ -50,7 +102,8 @@ export class WsClient {
       this.startPing();
     };
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (this.ws !== socket) return;
       try {
         const msg = JSON.parse(event.data) as ServerToExtensionMessage;
         if (msg.type === "ping") {
@@ -63,17 +116,26 @@ export class WsClient {
       }
     };
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (this.ws === socket) {
+        this.ws = null;
+      }
       console.log("[OBO] WebSocket disconnected");
-      this._connected = false;
-      this.onStatusChange(false);
+      if (this._connected) {
+        this._connected = false;
+        this.onStatusChange(false);
+      }
       this.stopPing();
-      this.scheduleReconnect();
+      const shouldReconnect = this.enabled && !this.manualClose;
+      this.manualClose = false;
+      if (shouldReconnect) {
+        this.scheduleReconnect();
+      }
     };
 
-    this.ws.onerror = (err) => {
+    socket.onerror = (err) => {
       console.error("[OBO] WebSocket error:", err);
-      this.ws?.close();
+      socket.close();
     };
   }
 
@@ -83,12 +145,34 @@ export class WsClient {
     }
   }
 
+  reconnectNow(): void {
+    if (!this.enabled) return;
+    this.cleanupTimers();
+    const wasConnected = this._connected;
+    if (this.ws) {
+      this.manualClose = true;
+      this.ws.close();
+      this.ws = null;
+    }
+    if (wasConnected) {
+      this._connected = false;
+      this.onStatusChange(false);
+    }
+    this.connect();
+  }
+
   disconnect(): void {
-    this.cleanup();
-    this.ws?.close();
-    this.ws = null;
-    this._connected = false;
-    this.onStatusChange(false);
+    this.cleanupTimers();
+    const wasConnected = this._connected;
+    if (this.ws) {
+      this.manualClose = true;
+      this.ws.close();
+      this.ws = null;
+    }
+    if (wasConnected) {
+      this._connected = false;
+      this.onStatusChange(false);
+    }
   }
 
   private startPing(): void {
@@ -109,10 +193,7 @@ export class WsClient {
 
   private scheduleReconnect(): void {
     if (this.reconnectTimer) return;
-    const delay =
-      RECONNECT_DELAYS[
-        Math.min(this.reconnectAttempt, RECONNECT_DELAYS.length - 1)
-      ];
+    const delay = this.reconnectIntervalMs;
     console.log(`[OBO] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempt + 1})`);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -121,7 +202,7 @@ export class WsClient {
     }, delay);
   }
 
-  private cleanup(): void {
+  private cleanupTimers(): void {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;

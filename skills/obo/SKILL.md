@@ -12,6 +12,7 @@ Control the user's real Chrome browser via CLI. The browser keeps all logins, co
 
 1. The Chrome extension **Open Browser Operator** must be installed and enabled.
 2. The `obo` server must be running (`obo` or `obo server`).
+3. If you are not using default `127.0.0.1:3333`, set extension popup `host` + `port` first (use `Save`, then `Reconnect`).
 
 Check with:
 

@@ -3,6 +3,7 @@ import type {
   ServerToExtensionMessage,
   CommandResponseMessage,
   SessionUpdateMessage,
+  SessionInfo,
 } from "@obo/shared";
 import { WsClient } from "./ws-client";
 import { DebuggerManager } from "./debugger-manager";
@@ -11,7 +12,71 @@ import { SnapshotManager } from "./snapshot";
 import { TabManager } from "./tab-manager";
 import { WaitManager } from "./wait-manager";
 
-const WS_URL = "ws://127.0.0.1:3333/ws";
+const CONFIG_STORAGE_KEY = "obo_connection_config";
+const RECONNECT_INTERVAL_MS = 3000;
+
+interface ConnectionConfig {
+  host: string;
+  port: number;
+  enabled: boolean;
+}
+
+interface PopupStatus {
+  connected: boolean;
+  sessions: SessionInfo[];
+  connection: ConnectionConfig & {
+    wsUrl: string;
+    reconnectIntervalMs: number;
+  };
+}
+
+const DEFAULT_CONNECTION_CONFIG: ConnectionConfig = {
+  host: "127.0.0.1",
+  port: 3333,
+  enabled: true,
+};
+
+let connectionConfig: ConnectionConfig = { ...DEFAULT_CONNECTION_CONFIG };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function normalizeHost(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_CONNECTION_CONFIG.host;
+  const host = value.trim();
+  return host.length > 0 ? host : DEFAULT_CONNECTION_CONFIG.host;
+}
+
+function normalizePort(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    return DEFAULT_CONNECTION_CONFIG.port;
+  }
+  return parsed;
+}
+
+function sanitizeConnectionConfig(raw: unknown): ConnectionConfig {
+  if (!isRecord(raw)) return { ...DEFAULT_CONNECTION_CONFIG };
+  return {
+    host: normalizeHost(raw.host),
+    port: normalizePort(raw.port),
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : DEFAULT_CONNECTION_CONFIG.enabled,
+  };
+}
+
+function buildWsUrl(config: ConnectionConfig): string {
+  return `ws://${config.host}:${config.port}/ws`;
+}
+
+async function loadConnectionConfig(): Promise<ConnectionConfig> {
+  const stored = await chrome.storage.local.get(CONFIG_STORAGE_KEY);
+  return sanitizeConnectionConfig(stored[CONFIG_STORAGE_KEY]);
+}
+
+async function saveConnectionConfig(config: ConnectionConfig): Promise<void> {
+  await chrome.storage.local.set({ [CONFIG_STORAGE_KEY]: config });
+}
 
 // --- Managers ---
 
@@ -28,6 +93,18 @@ cdp.setWaitManager(waitManager);
 const snapshot = new SnapshotManager(debuggerMgr);
 
 // --- WebSocket ---
+
+function getStatusPayload(): PopupStatus {
+  return {
+    connected: wsClient.connected,
+    sessions: debuggerMgr.getSessions(),
+    connection: {
+      ...connectionConfig,
+      wsUrl: buildWsUrl(connectionConfig),
+      reconnectIntervalMs: wsClient.retryInterval,
+    },
+  };
+}
 
 function broadcastSessions(): void {
   const msg: SessionUpdateMessage = {
@@ -251,7 +328,7 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
 }
 
 const wsClient = new WsClient(
-  WS_URL,
+  buildWsUrl(DEFAULT_CONNECTION_CONFIG),
   (msg) => handleServerMessage(msg),
   (connected) => {
     console.log(`[OBO] Connection status: ${connected}`);
@@ -264,6 +341,7 @@ const wsClient = new WsClient(
       broadcastSessions();
     }
   },
+  { enabled: false, reconnectIntervalMs: RECONNECT_INTERVAL_MS },
 );
 
 // --- Startup ---
@@ -271,7 +349,9 @@ const wsClient = new WsClient(
 async function init(): Promise<void> {
   console.log("[OBO] Service worker starting (debugger + tab group mode)");
   await debuggerMgr.restoreSessions();
-  wsClient.connect();
+  connectionConfig = await loadConnectionConfig();
+  wsClient.setUrl(buildWsUrl(connectionConfig));
+  wsClient.setEnabled(connectionConfig.enabled);
 }
 
 init();
@@ -303,10 +383,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.tab) return false;
 
   if (message.type === "obo:getStatus") {
-    sendResponse({
-      connected: wsClient.connected,
-      sessions: debuggerMgr.getSessions(),
+    sendResponse(getStatusPayload());
+    return false;
+  }
+
+  if (message.type === "obo:updateConnectionConfig") {
+    const host = typeof message.host === "string" ? message.host : connectionConfig.host;
+    const port = message.port ?? connectionConfig.port;
+    const nextConfig = sanitizeConnectionConfig({
+      ...connectionConfig,
+      host,
+      port,
     });
+    connectionConfig = nextConfig;
+    saveConnectionConfig(connectionConfig)
+      .then(() => {
+        wsClient.setUrl(buildWsUrl(connectionConfig));
+        sendResponse(getStatusPayload());
+      })
+      .catch((err: Error) => sendResponse({ error: err.message }));
+    return true;
+  }
+
+  if (message.type === "obo:setEnabled") {
+    if (typeof message.enabled !== "boolean") {
+      sendResponse({ error: "enabled must be a boolean" });
+      return false;
+    }
+    connectionConfig = {
+      ...connectionConfig,
+      enabled: message.enabled,
+    };
+    saveConnectionConfig(connectionConfig)
+      .then(() => {
+        wsClient.setEnabled(connectionConfig.enabled);
+        sendResponse(getStatusPayload());
+      })
+      .catch((err: Error) => sendResponse({ error: err.message }));
+    return true;
+  }
+
+  if (message.type === "obo:reconnect") {
+    if (connectionConfig.enabled) {
+      wsClient.reconnectNow();
+    }
+    sendResponse(getStatusPayload());
     return false;
   }
 

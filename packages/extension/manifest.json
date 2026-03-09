@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Open Browser Operator",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Let AI agents control your browser via HTTP API",
   "permissions": ["debugger", "tabs", "tabGroups", "storage", "activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],

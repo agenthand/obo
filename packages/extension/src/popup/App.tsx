@@ -1,9 +1,60 @@
 import React, { useEffect, useState } from "react";
 import type { SessionInfo } from "@obo/shared";
 
+interface ConnectionStatus {
+  host: string;
+  port: number;
+  enabled: boolean;
+  wsUrl: string;
+  reconnectIntervalMs: number;
+}
+
 interface Status {
   connected: boolean;
   sessions: SessionInfo[];
+  connection: ConnectionStatus;
+}
+
+interface ErrorResponse {
+  error: string;
+}
+
+const DEFAULT_STATUS: Status = {
+  connected: false,
+  sessions: [],
+  connection: {
+    host: "127.0.0.1",
+    port: 3333,
+    enabled: true,
+    wsUrl: "ws://127.0.0.1:3333/ws",
+    reconnectIntervalMs: 3000,
+  },
+};
+
+function isErrorResponse(value: unknown): value is ErrorResponse {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.error === "string";
+}
+
+function sendRuntimeMessage<T>(message: object): Promise<T> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response: unknown) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      if (response == null) {
+        reject(new Error("No response from extension background"));
+        return;
+      }
+      if (isErrorResponse(response)) {
+        reject(new Error(response.error));
+        return;
+      }
+      resolve(response as T);
+    });
+  });
 }
 
 function CopyButton() {
@@ -52,23 +103,114 @@ function Logo() {
 }
 
 export function App() {
-  const [status, setStatus] = useState<Status>({
-    connected: false,
-    sessions: [],
-  });
+  const [status, setStatus] = useState<Status>(DEFAULT_STATUS);
+  const [host, setHost] = useState(DEFAULT_STATUS.connection.host);
+  const [port, setPort] = useState(String(DEFAULT_STATUS.connection.port));
+  const [dirtyConfig, setDirtyConfig] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    const refresh = () => {
-      chrome.runtime.sendMessage({ type: "obo:getStatus" }, (res) => {
-        if (res) setStatus(res);
-      });
+    const refresh = async () => {
+      try {
+        const res = await sendRuntimeMessage<Status>({ type: "obo:getStatus" });
+        setStatus(res);
+        if (!dirtyConfig) {
+          setHost(res.connection.host);
+          setPort(String(res.connection.port));
+        }
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     };
-    refresh();
-    const interval = setInterval(refresh, 2000);
+    void refresh();
+    const interval = setInterval(() => {
+      void refresh();
+    }, 2000);
     return () => clearInterval(interval);
-  }, []);
+  }, [dirtyConfig]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const saveConnectionSettings = async () => {
+    const trimmedHost = host.trim();
+    const parsedPort = Number(port);
+    if (!trimmedHost) {
+      setError("Host cannot be empty");
+      return;
+    }
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      setError("Port must be an integer between 1 and 65535");
+      return;
+    }
+    setBusy(true);
+    try {
+      const nextStatus = await sendRuntimeMessage<Status>({
+        type: "obo:updateConnectionConfig",
+        host: trimmedHost,
+        port: parsedPort,
+      });
+      setStatus(nextStatus);
+      setHost(nextStatus.connection.host);
+      setPort(String(nextStatus.connection.port));
+      setDirtyConfig(false);
+      setError(null);
+      setNotice("Connection settings saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleEnabled = async () => {
+    setBusy(true);
+    try {
+      const nextStatus = await sendRuntimeMessage<Status>({
+        type: "obo:setEnabled",
+        enabled: !status.connection.enabled,
+      });
+      setStatus(nextStatus);
+      setError(null);
+      setNotice(nextStatus.connection.enabled ? "OBO resumed" : "OBO paused");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reconnectNow = async () => {
+    setBusy(true);
+    try {
+      const nextStatus = await sendRuntimeMessage<Status>({ type: "obo:reconnect" });
+      setStatus(nextStatus);
+      setError(null);
+      setNotice("Reconnect triggered");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const sessionCount = status.sessions.length;
+  const statusColor = !status.connection.enabled
+    ? "#9aa0a6"
+    : status.connected
+      ? "#34a853"
+      : "#ea4335";
+  const statusText = !status.connection.enabled
+    ? "Paused"
+    : status.connected
+      ? "Connected"
+      : "Disconnected";
 
   return (
     <div style={{ padding: 16 }}>
@@ -95,17 +237,26 @@ export function App() {
               width: 8,
               height: 8,
               borderRadius: "50%",
-              background: status.connected ? "#34a853" : "#ea4335",
+              background: statusColor,
             }}
           />
           <span style={{ fontSize: 11, color: "#5f6368" }}>
-            {status.connected ? "Connected" : "Disconnected"}
+            {statusText}
           </span>
         </div>
       </div>
 
       {/* Body */}
-      {!status.connected ? (
+      {!status.connection.enabled ? (
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 500, color: "#5f6368", marginBottom: 4 }}>
+            OBO is paused
+          </div>
+          <div style={{ fontSize: 12, color: "#5f6368" }}>
+            Resume to allow this extension to connect to the local OBO server.
+          </div>
+        </div>
+      ) : !status.connected ? (
         <div>
           <div style={{ fontSize: 13, fontWeight: 500, color: "#202124", marginBottom: 4 }}>
             Server not running
@@ -187,6 +338,113 @@ export function App() {
           ))}
         </div>
       )}
+
+      <div style={{ marginTop: 12, borderTop: "1px solid #e8eaed", paddingTop: 12 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: "#202124", marginBottom: 8 }}>
+          Connection
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 88px", gap: 8, marginBottom: 8 }}>
+          <input
+            value={host}
+            onChange={(e) => {
+              setHost(e.target.value);
+              setDirtyConfig(true);
+            }}
+            placeholder="Host"
+            disabled={busy}
+            style={{
+              width: "100%",
+              border: "1px solid #dadce0",
+              borderRadius: 6,
+              padding: "6px 8px",
+              fontSize: 12,
+            }}
+          />
+          <input
+            value={port}
+            onChange={(e) => {
+              setPort(e.target.value);
+              setDirtyConfig(true);
+            }}
+            placeholder="Port"
+            disabled={busy}
+            style={{
+              width: "100%",
+              border: "1px solid #dadce0",
+              borderRadius: 6,
+              padding: "6px 8px",
+              fontSize: 12,
+            }}
+          />
+        </div>
+
+        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+          <button
+            onClick={saveConnectionSettings}
+            disabled={busy || !dirtyConfig}
+            style={{
+              padding: "6px 10px",
+              borderRadius: 6,
+              border: "1px solid #1a73e8",
+              background: "#1a73e8",
+              color: "#fff",
+              fontSize: 12,
+              cursor: busy || !dirtyConfig ? "default" : "pointer",
+              opacity: busy || !dirtyConfig ? 0.6 : 1,
+            }}
+          >
+            Save
+          </button>
+          <button
+            onClick={toggleEnabled}
+            disabled={busy}
+            style={{
+              padding: "6px 10px",
+              borderRadius: 6,
+              border: "1px solid #dadce0",
+              background: "#fff",
+              color: "#202124",
+              fontSize: 12,
+              cursor: busy ? "default" : "pointer",
+              opacity: busy ? 0.6 : 1,
+            }}
+          >
+            {status.connection.enabled ? "Pause" : "Resume"}
+          </button>
+          <button
+            onClick={reconnectNow}
+            disabled={busy || !status.connection.enabled}
+            style={{
+              padding: "6px 10px",
+              borderRadius: 6,
+              border: "1px solid #dadce0",
+              background: "#fff",
+              color: "#202124",
+              fontSize: 12,
+              cursor: busy || !status.connection.enabled ? "default" : "pointer",
+              opacity: busy || !status.connection.enabled ? 0.6 : 1,
+            }}
+          >
+            Reconnect
+          </button>
+        </div>
+
+        <div style={{ fontSize: 11, color: "#5f6368", lineHeight: 1.5 }}>
+          <div>Endpoint: <code>{status.connection.wsUrl}</code></div>
+          <div>Retry interval: {Math.round(status.connection.reconnectIntervalMs / 1000)}s</div>
+        </div>
+
+        {notice ? (
+          <div style={{ marginTop: 8, fontSize: 11, color: "#1a73e8" }}>
+            {notice}
+          </div>
+        ) : null}
+        {error ? (
+          <div style={{ marginTop: 8, fontSize: 11, color: "#d93025" }}>
+            {error}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

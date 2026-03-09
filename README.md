@@ -37,6 +37,9 @@ obo
 The extension connects automatically.
 CLI commands require a running server. `obo status` checks connectivity only and does not auto-start the server.
 
+If you need non-default endpoints (for example multiple local browser profiles), open the extension popup and set `host` + `port`.  
+The extension retries every 3 seconds while enabled, and you can `Pause/Resume` or trigger `Reconnect` manually from the popup.
+
 ### 4. Try It
 
 ```bash
