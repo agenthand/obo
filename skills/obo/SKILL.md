@@ -28,6 +28,61 @@ If the server is not running, start it:
 obo &
 ```
 
+## Server URL Selection (Important)
+
+`obo` defaults to `http://127.0.0.1:3333`. If the extension popup shows another endpoint (for example `ws://192.168.0.139:3334/ws`), use that server URL explicitly:
+
+```bash
+obo status --url http://192.168.0.139:3334
+```
+
+For multi-command sessions, set once:
+
+```bash
+export OBO_URL=http://192.168.0.139:3334
+obo status
+obo tabs
+```
+
+When popup host is LAN IP (`192.168.x.x` / `10.x.x.x`), start server with:
+
+```bash
+obo server --host 0.0.0.0 --port 3334
+```
+
+This allows both `127.0.0.1:<port>` and `<LAN_IP>:<port>` access.
+
+Quick diagnostics:
+
+- `ERR_CONNECTION_REFUSED`: wrong port/host or server not listening on that address.
+- `ERR_SOCKS_CONNECTION_FAILED`: proxy path issue (common in fingerprint/proxy browsers).
+
+### Conditional Prompting Policy (When to suggest `0.0.0.0`)
+
+Do **not** suggest `0.0.0.0` by default. Suggest it only when one of these is true:
+
+1. Extension popup endpoint uses LAN IP (for example `ws://192.168.x.x:<port>/ws`).
+2. `obo status` works on `127.0.0.1:<port>` in terminal, but extension still cannot connect.
+3. Extension logs show repeated `ERR_CONNECTION_REFUSED` for LAN-IP websocket endpoint.
+
+When triggered, provide this exact operator guidance:
+
+```bash
+obo server --host 0.0.0.0 --port <PORT> --token <STRONG_TOKEN>
+```
+
+Then remind the user to align client settings:
+
+```bash
+export OBO_URL=http://<LAN_IP>:<PORT>
+export OBO_TOKEN=<STRONG_TOKEN>
+obo status
+```
+
+Security note to include whenever suggesting `0.0.0.0`:
+
+- Binding `0.0.0.0` exposes OBO on LAN; always use `--token` and local firewall rules.
+
 ## Core Workflow
 
 Every browser task follows this loop:
@@ -48,6 +103,7 @@ Each snapshot includes `snapshotId` for traceability.
 
 ```bash
 obo status
+obo status --url http://127.0.0.1:3334
 ```
 
 Returns connection status and active sessions. Use this to verify the extension is connected.
@@ -204,7 +260,7 @@ Refs (`@e0`, `@e1`, ...) are assigned per-snapshot. They become **invalid** afte
 
 Most failures return `{ error, code }`. Handle by `code`, not only message text.
 
-- `EXTENSION_NOT_CONNECTED`: run `obo status`, ensure extension/server are active, then retry.
+- `EXTENSION_NOT_CONNECTED`: run `obo status` (or `obo status --url <popup-matched-http-url>`), ensure extension/server are active, then retry.
 - `TAB_ID_REQUIRED`: run `obo tabs`, select a valid tab, retry.
 - `TARGET_REQUIRED`: run fresh `obo snapshot <tabId> -i`, then retry with a new `@e*`.
 - `URL_REQUIRED` / `TEXT_REQUIRED` / `FILES_REQUIRED` / `EXPRESSION_REQUIRED`: fix payload and retry.
