@@ -127,33 +127,15 @@ function updateBadge(): void {
   });
 }
 
-// Send a message to the content script (for status bar)
-function notifyContentScript(tabId: number, action: string, extra?: object): void {
-  chrome.tabs.sendMessage(tabId, { source: "obo", action, ...extra }).catch(() => {
-    // Content script may not be loaded yet, ignore
-  });
-}
-
-// Attach a tab: debugger + tab group + status bar
+// Attach a tab: debugger + tab group
 async function attachTab(tabId: number): Promise<void> {
   await debuggerMgr.attach(tabId);
   await waitManager.setupListeners(tabId);
   await tabManager.addToGroup(tabId);
-  // Inject content script for status bar
-  try {
-    await chrome.scripting.executeScript({
-      target: { tabId },
-      files: ["src/content/index.ts"],
-    });
-  } catch {
-    // May fail on restricted pages
-  }
-  notifyContentScript(tabId, "showBar");
 }
 
-// Detach a tab: debugger + tab group + status bar
+// Detach a tab: debugger + tab group
 async function detachTab(tabId: number): Promise<void> {
-  notifyContentScript(tabId, "hideBar");
   waitManager.cleanup(tabId);
   await debuggerMgr.detach(tabId);
   await tabManager.removeFromGroup(tabId);
@@ -368,18 +350,9 @@ chrome.runtime.onInstalled.addListener((details) => {
   }
 });
 
-// --- Message handling from popup + content script ---
+// --- Message handling from popup ---
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Handle stop from content script status bar
-  if (message.type === "obo:detach:self" && sender.tab?.id) {
-    detachTab(sender.tab.id)
-      .then(() => sendResponse({ ok: true }))
-      .catch((err: Error) => sendResponse({ error: err.message }));
-    return true;
-  }
-
-  // Ignore other content script messages
   if (sender.tab) return false;
 
   if (message.type === "obo:getStatus") {
