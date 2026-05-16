@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.tsbuildinfo
 .vite/
+artifacts/
+packages/extension/*.zip
+packages/server/*.tgz

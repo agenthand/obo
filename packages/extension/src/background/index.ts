@@ -128,10 +128,10 @@ function updateBadge(): void {
 }
 
 // Attach a tab: debugger + tab group
-async function attachTab(tabId: number): Promise<void> {
+async function attachTab(tabId: number, groupTitle?: string): Promise<void> {
   await debuggerMgr.attach(tabId);
   await waitManager.setupListeners(tabId);
-  await tabManager.addToGroup(tabId);
+  await tabManager.addToGroup(tabId, groupTitle);
 }
 
 // Detach a tab: debugger + tab group
@@ -159,7 +159,7 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
 
       case "tab:new": {
         const newTab = await tabManager.newTab(command.url);
-        await attachTab(newTab.id);
+        await attachTab(newTab.id, command.groupTitle);
         result = newTab;
         break;
       }
@@ -173,13 +173,15 @@ async function handleServerMessage(msg: ServerToExtensionMessage): Promise<void>
 
       case "tab:activate":
         if (!debuggerMgr.isAttached(command.tabId)) {
-          await attachTab(command.tabId);
+          await attachTab(command.tabId, command.groupTitle);
+        } else if (command.groupTitle) {
+          await tabManager.addToGroup(command.tabId, command.groupTitle);
         }
         result = { ok: true };
         break;
 
       case "debugger:attach":
-        await attachTab(command.tabId);
+        await attachTab(command.tabId, command.groupTitle);
         result = { ok: true };
         break;
 

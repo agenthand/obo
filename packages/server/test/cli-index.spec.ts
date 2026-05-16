@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const commandSpies = vi.hoisted(() => ({
   status: vi.fn(async () => {}),
+  doctor: vi.fn(async () => {}),
   tabs: vi.fn(async () => {}),
   newTab: vi.fn(async () => {}),
   close: vi.fn(async () => {}),

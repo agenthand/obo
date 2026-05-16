@@ -1,10 +1,28 @@
 import type { TabInfo } from "@obo/shared";
 
-const GROUP_TITLE = "🌐 OBO";
+const DEFAULT_GROUP_TITLE = "OBO";
+const GROUP_TITLE_PREFIX = "OBO: ";
+const MAX_GROUP_TITLE_LENGTH = 64;
 const GROUP_COLOR = "blue" as chrome.tabGroups.ColorEnum;
 
+function normalizeGroupTitle(value?: string): string {
+  const clean = value?.replace(/\s+/g, " ").trim();
+  if (!clean) return DEFAULT_GROUP_TITLE;
+
+  const prefixed = clean === DEFAULT_GROUP_TITLE || clean.startsWith(GROUP_TITLE_PREFIX)
+    ? clean
+    : `${GROUP_TITLE_PREFIX}${clean}`;
+
+  if (prefixed.length <= MAX_GROUP_TITLE_LENGTH) return prefixed;
+  return `${prefixed.slice(0, MAX_GROUP_TITLE_LENGTH - 3)}...`;
+}
+
+function groupKey(windowId: number, title: string): string {
+  return `${windowId}:${title}`;
+}
+
 export class TabManager {
-  private groupId: number | null = null;
+  private groupIds = new Map<string, number>();
 
   async listTabs(): Promise<TabInfo[]> {
     const tabs = await chrome.tabs.query({});
@@ -40,44 +58,50 @@ export class TabManager {
 
   // --- Tab Group management ---
 
-  async addToGroup(tabId: number): Promise<void> {
+  async addToGroup(tabId: number, groupTitle?: string): Promise<void> {
     const tab = await chrome.tabs.get(tabId);
+    const title = normalizeGroupTitle(groupTitle);
+    const key = groupKey(tab.windowId, title);
+    let groupId = this.groupIds.get(key) ?? null;
 
     // Try to reuse existing group (may be lost after service worker restart)
-    if (this.groupId != null) {
+    if (groupId != null) {
       try {
-        await chrome.tabGroups.get(this.groupId);
+        await chrome.tabGroups.get(groupId);
       } catch {
-        this.groupId = null;
+        this.groupIds.delete(key);
+        groupId = null;
       }
     }
 
     // Search for existing OBO group in the same window
-    if (this.groupId == null) {
+    if (groupId == null) {
       const groups = await chrome.tabGroups.query({
-        title: GROUP_TITLE,
+        title,
         windowId: tab.windowId,
       });
       if (groups.length > 0) {
-        this.groupId = groups[0].id;
+        groupId = groups[0].id;
+        this.groupIds.set(key, groupId);
       }
     }
 
-    if (this.groupId != null) {
-      await chrome.tabs.group({ tabIds: tabId, groupId: this.groupId });
+    if (groupId != null) {
+      await chrome.tabs.group({ tabIds: tabId, groupId });
     } else {
-      this.groupId = await chrome.tabs.group({
+      groupId = await chrome.tabs.group({
         tabIds: tabId,
         createProperties: { windowId: tab.windowId },
       });
-      await chrome.tabGroups.update(this.groupId, {
-        title: GROUP_TITLE,
+      this.groupIds.set(key, groupId);
+      await chrome.tabGroups.update(groupId, {
+        title,
         color: GROUP_COLOR,
         collapsed: false,
       });
     }
 
-    // Move tab to the leftmost position so OBO group stays at the start
+    // Move tab to the leftmost position so OBO groups stay at the start
     await chrome.tabs.move(tabId, { index: 0 });
   }
 
@@ -90,25 +114,25 @@ export class TabManager {
   }
 
   async collapseGroup(): Promise<void> {
-    if (this.groupId != null) {
+    for (const [key, groupId] of this.groupIds) {
       try {
-        await chrome.tabGroups.update(this.groupId, { collapsed: true });
+        await chrome.tabGroups.update(groupId, { collapsed: true });
       } catch {
-        this.groupId = null;
+        this.groupIds.delete(key);
       }
     }
   }
 
   async cleanupGroup(): Promise<void> {
-    if (this.groupId != null) {
+    for (const [key, groupId] of this.groupIds) {
       try {
         // Check if group still has tabs
-        const tabs = await chrome.tabs.query({ groupId: this.groupId });
+        const tabs = await chrome.tabs.query({ groupId });
         if (tabs.length === 0) {
-          this.groupId = null;
+          this.groupIds.delete(key);
         }
       } catch {
-        this.groupId = null;
+        this.groupIds.delete(key);
       }
     }
   }

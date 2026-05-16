@@ -46,10 +46,10 @@ export interface PingMessage extends WsMessage {
 
 export type ExtensionCommand =
   | { action: "tabs:list" }
-  | { action: "tab:new"; url?: string }
+  | { action: "tab:new"; url?: string; groupTitle?: string }
   | { action: "tab:close"; tabId: number }
-  | { action: "tab:activate"; tabId: number }
-  | { action: "debugger:attach"; tabId: number }
+  | { action: "tab:activate"; tabId: number; groupTitle?: string }
+  | { action: "debugger:attach"; tabId: number; groupTitle?: string }
   | { action: "debugger:detach"; tabId: number }
   | { action: "screenshot"; tabId: number; format?: "png" | "jpeg"; quality?: number }
   | { action: "snapshot"; tabId: number; interactiveOnly?: boolean }

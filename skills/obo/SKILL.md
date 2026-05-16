@@ -12,11 +12,12 @@ Control the user's real Chrome browser via CLI. The browser keeps all logins, co
 
 1. The Chrome extension **Open Browser Operator** must be installed and enabled.
 2. The `obo` server must be running (`obo` or `obo server`).
-3. If you are not using default `127.0.0.1:3333`, set extension popup `host` + `port` first (use `Save`, then `Reconnect`).
+3. Use the default `127.0.0.1:3333` unless the user is already in an advanced connection setup.
 
 Check with:
 
 ```bash
+obo doctor
 obo status
 ```
 
@@ -30,7 +31,9 @@ obo &
 
 ## Server URL Selection (Important)
 
-`obo` defaults to `http://127.0.0.1:3333`. If the extension popup shows another endpoint (for example `ws://192.168.0.139:3334/ws`), use that server URL explicitly:
+`obo` defaults to `http://127.0.0.1:3333`. Most users should not change this.
+
+If the extension popup shows another endpoint because the user already configured Advanced connection settings, use that server URL explicitly:
 
 ```bash
 obo status --url http://192.168.0.139:3334
@@ -44,44 +47,32 @@ obo status
 obo tabs
 ```
 
-When popup host is LAN IP (`192.168.x.x` / `10.x.x.x`), start server with:
+Only suggest LAN or non-loopback hosts when one of these is true:
+
+1. The browser environment cannot reach `127.0.0.1`.
+2. The extension popup already uses a reachable machine address instead of `127.0.0.1`.
+3. `obo status` works on `127.0.0.1:<port>` in terminal, but the extension still cannot connect.
+4. Extension logs show repeated connection failures for the configured websocket endpoint.
+
+When this is truly needed, start the server with:
 
 ```bash
-obo server --host 0.0.0.0 --port 3334
+obo server --host 0.0.0.0 --port <PORT>
 ```
 
-This allows both `127.0.0.1:<port>` and `<LAN_IP>:<port>` access.
+Then align the extension Advanced host/port and CLI URL:
+
+```bash
+export OBO_URL=http://<REACHABLE_HOST>:<PORT>
+obo status
+```
+
+Use this only on a trusted local network. Switch back to `127.0.0.1` when the advanced setup is no longer needed.
 
 Quick diagnostics:
 
 - `ERR_CONNECTION_REFUSED`: wrong port/host or server not listening on that address.
-- `ERR_SOCKS_CONNECTION_FAILED`: proxy path issue (common in fingerprint/proxy browsers).
-
-### Conditional Prompting Policy (When to suggest `0.0.0.0`)
-
-Do **not** suggest `0.0.0.0` by default. Suggest it only when one of these is true:
-
-1. Extension popup endpoint uses LAN IP (for example `ws://192.168.x.x:<port>/ws`).
-2. `obo status` works on `127.0.0.1:<port>` in terminal, but extension still cannot connect.
-3. Extension logs show repeated `ERR_CONNECTION_REFUSED` for LAN-IP websocket endpoint.
-
-When triggered, provide this exact operator guidance:
-
-```bash
-obo server --host 0.0.0.0 --port <PORT> --token <STRONG_TOKEN>
-```
-
-Then remind the user to align client settings:
-
-```bash
-export OBO_URL=http://<LAN_IP>:<PORT>
-export OBO_TOKEN=<STRONG_TOKEN>
-obo status
-```
-
-Security note to include whenever suggesting `0.0.0.0`:
-
-- Binding `0.0.0.0` exposes OBO on LAN; always use `--token` and local firewall rules.
+- `ERR_SOCKS_CONNECTION_FAILED`: browser or network proxy path issue.
 
 ## Core Workflow
 
@@ -97,16 +88,26 @@ obo snapshot <id> -i  → verify the result
 Always re-snapshot after any interaction — element refs (`@e1`, `@e2`, ...) are invalidated when the page changes.
 Each snapshot includes `snapshotId` for traceability.
 
+When opening or attaching a tab for a distinct user task, pass a short semantic group title:
+
+```bash
+obo new "https://example.com" --group "Market Research"
+obo attach <tabId> --group "Market Research"
+```
+
+Keep group titles short (2-5 words). OBO prefixes them in Chrome as `OBO: <title>`.
+
 ## Commands
 
 ### Check Status
 
 ```bash
+obo doctor
 obo status
 obo status --url http://127.0.0.1:3334
 ```
 
-Returns connection status and active sessions. Use this to verify the extension is connected.
+Use `obo doctor` first for human-readable diagnostics. Use `obo status` when you need raw JSON connection status and active sessions.
 
 ### List Tabs
 
@@ -121,6 +122,7 @@ Returns all open tabs with their `id`, `url`, and `title`. Pick the `id` for sub
 ```bash
 obo new                    # blank tab
 obo new "https://github.com"  # navigate immediately
+obo new "https://github.com" --group "GitHub Review"
 ```
 
 Returns the new tab's info including its `id`.
@@ -135,9 +137,10 @@ obo close <tabId>
 
 ```bash
 obo attach <tabId>
+obo attach <tabId> --group "Market Research"
 ```
 
-Brings the tab to the foreground and attaches the debugger.
+Attaches the debugger and groups the tab. Use `--group` when the task has a meaningful short name.
 
 ### Navigate
 
@@ -273,6 +276,7 @@ Reference: `docs/ERROR_CODES.md`.
 
 | Command | Output |
 |---------|--------|
+| `doctor` | Plain text diagnostics |
 | `snapshot` | Plain text (accessibility tree) |
 | `extract --format md` | Plain text (Markdown) |
 | `screenshot` | File path (default) or base64 (with `--base64`) |

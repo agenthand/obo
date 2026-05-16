@@ -10,11 +10,15 @@ export function registerTabsRoute(app: FastifyInstance, ws: WsHandler) {
     return ws.sendCommand({ action: "tabs:list" });
   });
 
-  app.post<{ Body: { url?: string } }>("/tab/new", async (req, reply) => {
+  app.post<{ Body: { url?: string; groupTitle?: string } }>("/tab/new", async (req, reply) => {
     if (!ws.connected) {
       return sendError(reply, 503, "EXTENSION_NOT_CONNECTED", "Extension not connected");
     }
-    return ws.sendCommand({ action: "tab:new", url: req.body?.url });
+    return ws.sendCommand({
+      action: "tab:new",
+      url: req.body?.url,
+      groupTitle: req.body?.groupTitle,
+    });
   });
 
   app.post<{ Body: { tabId: number } }>("/tab/close", async (req, reply) => {
@@ -28,7 +32,7 @@ export function registerTabsRoute(app: FastifyInstance, ws: WsHandler) {
     return ws.sendCommand({ action: "tab:close", tabId });
   });
 
-  app.post<{ Body: { tabId: number } }>("/tab/activate", async (req, reply) => {
+  app.post<{ Body: { tabId: number; groupTitle?: string } }>("/tab/activate", async (req, reply) => {
     if (!ws.connected) {
       return sendError(reply, 503, "EXTENSION_NOT_CONNECTED", "Extension not connected");
     }
@@ -36,6 +40,6 @@ export function registerTabsRoute(app: FastifyInstance, ws: WsHandler) {
     if (!tabId) {
       return sendError(reply, 400, "TAB_ID_REQUIRED", "tabId is required");
     }
-    return ws.sendCommand({ action: "tab:activate", tabId });
+    return ws.sendCommand({ action: "tab:activate", tabId, groupTitle: req.body.groupTitle });
   });
 }

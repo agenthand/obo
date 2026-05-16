@@ -20,10 +20,11 @@ function printHelp() {
 
   Commands:
     status                        Connection status + sessions
+    doctor                        Diagnose server and extension connection
     tabs                          List open tabs
-    new [url]                     Open a new tab
+    new [url] [--group name]      Open a new grouped tab
     close <tabId>                 Close a tab
-    attach <tabId>                Activate a tab
+    attach <tabId> [--group name] Activate and group a tab
     snapshot <tabId> [-i]         Accessibility tree (-i: interactive only)
     extract <tabId> [--format]    Extract page content (json|md)
     screenshot <tabId> [-o file]  Take a screenshot
