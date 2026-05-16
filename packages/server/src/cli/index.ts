@@ -1,5 +1,6 @@
 import {
   status,
+  doctor,
   tabs,
   newTab,
   close,
@@ -18,6 +19,7 @@ import {
 
 const COMMANDS: Record<string, (args: string[]) => Promise<void>> = {
   status: () => status(),
+  doctor: () => doctor(),
   tabs: () => tabs(),
   new: (args) => newTab(args),
   close: (args) => close(args),
@@ -67,10 +69,11 @@ function printUsage() {
 
   Commands:
     status                        Connection status + sessions
+    doctor                        Diagnose server and extension connection
     tabs                          List open tabs
-    new [url]                     Open a new tab
+    new [url] [--group name]      Open a new grouped tab
     close <tabId>                 Close a tab
-    attach <tabId>                Activate a tab
+    attach <tabId> [--group name] Activate and group a tab
     snapshot <tabId> [-i]         Accessibility tree (-i: interactive only)
     screenshot <tabId> [-o file]  Take a screenshot
     open <tabId> <url>            Navigate to URL

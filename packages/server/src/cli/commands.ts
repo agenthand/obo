@@ -1,12 +1,57 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { api } from "./api.js";
+import { api, getBaseUrl } from "./api.js";
+
+interface DoctorStatus {
+  connected?: boolean;
+  extensionVersion?: string | null;
+  sessions?: unknown[];
+}
 
 // ── status ──────────────────────────────────────────────────
 export async function status() {
   const data = await api("/status");
   console.log(JSON.stringify(data, null, 2));
+}
+
+export async function doctor() {
+  console.log("OBO Doctor");
+  console.log(`Server URL: ${getBaseUrl()}`);
+
+  let data: DoctorStatus;
+  try {
+    data = await api("/status") as DoctorStatus;
+  } catch (err) {
+    process.exitCode = 1;
+    const message = err instanceof Error ? err.message : String(err);
+    console.log("Server: not reachable");
+    console.log(`Details: ${message}`);
+    console.log("");
+    console.log("Next step:");
+    console.log("  npx @agenthand/obo");
+    return;
+  }
+
+  console.log("Server: running");
+
+  if (!data.connected) {
+    process.exitCode = 1;
+    console.log("Extension: not connected");
+    console.log("");
+    console.log("Next steps:");
+    console.log("  1. Make sure the Open Browser Operator extension is installed and enabled.");
+    console.log("  2. Open the extension popup and click Reconnect.");
+    console.log("  3. Keep the default 127.0.0.1:3333 unless you are using an advanced setup.");
+    return;
+  }
+
+  const version = data.extensionVersion ? ` ${data.extensionVersion}` : "";
+  const sessions = Array.isArray(data.sessions) ? data.sessions.length : 0;
+  console.log(`Extension: connected${version}`);
+  console.log(`Attached tabs: ${sessions}`);
+  console.log("");
+  console.log("OK: OBO is ready.");
 }
 
 // ── tabs ────────────────────────────────────────────────────
@@ -17,8 +62,12 @@ export async function tabs() {
 
 // ── new [url] ───────────────────────────────────────────────
 export async function newTab(args: string[]) {
-  const url = args[0];
-  const data = await api("/tab/new", { body: url ? { url } : {} });
+  const parsed = takeStringOption(args, "--group");
+  const url = parsed.args[0];
+  const body: { url?: string; groupTitle?: string } = {};
+  if (url) body.url = url;
+  if (parsed.value) body.groupTitle = parsed.value;
+  const data = await api("/tab/new", { body });
   console.log(JSON.stringify(data, null, 2));
 }
 
@@ -31,8 +80,11 @@ export async function close(args: string[]) {
 
 // ── attach <tabId> ──────────────────────────────────────────
 export async function attach(args: string[]) {
-  const tabId = requireTabId(args[0]);
-  const data = await api("/tab/activate", { body: { tabId } });
+  const parsed = takeStringOption(args, "--group");
+  const tabId = requireTabId(parsed.args[0]);
+  const body: { tabId: number; groupTitle?: string } = { tabId };
+  if (parsed.value) body.groupTitle = parsed.value;
+  const data = await api("/tab/activate", { body });
   console.log(JSON.stringify(data, null, 2));
 }
 
@@ -287,6 +339,20 @@ function requireTabId(raw: string | undefined): number {
   const n = parseInt(raw!, 10);
   if (isNaN(n)) die(`Invalid tabId: ${raw}`);
   return n;
+}
+
+function takeStringOption(args: string[], name: string): { args: string[]; value?: string } {
+  const nextArgs = [...args];
+  const idx = nextArgs.indexOf(name);
+  if (idx === -1) return { args: nextArgs };
+
+  const value = nextArgs[idx + 1];
+  if (!value || value.startsWith("--")) {
+    die(`${name} requires a value`);
+  }
+
+  nextArgs.splice(idx, 2);
+  return { args: nextArgs, value };
 }
 
 function die(msg: string): never {

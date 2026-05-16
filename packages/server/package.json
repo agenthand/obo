@@ -1,9 +1,31 @@
 {
   "name": "@agenthand/obo",
-  "version": "0.2.4",
+  "version": "0.2.5",
+  "description": "Control your real Chrome browser via CLI and a local HTTP API.",
+  "license": "MIT",
   "type": "module",
   "bin": {
     "obo": "./dist/bin/obo.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agenthand/obo.git",
+    "directory": "packages/server"
+  },
+  "bugs": {
+    "url": "https://github.com/agenthand/obo/issues"
+  },
+  "homepage": "https://github.com/agenthand/obo#readme",
+  "keywords": [
+    "browser",
+    "chrome",
+    "automation",
+    "ai-agent",
+    "cli",
+    "cdp"
+  ],
+  "engines": {
+    "node": ">=18"
   },
   "files": [
     "dist"

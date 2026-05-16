@@ -12,6 +12,8 @@ npx @agenthand/obo
 
 # In another terminal
 obo tabs                    # List open tabs
+obo doctor                  # Diagnose connection issues
+obo new https://example.com --group "Research"
 obo snapshot <tabId> -i     # Get interactive elements
 obo click <tabId> @e1       # Click an element
 obo type <tabId> @e2 "hi"   # Type into a field
@@ -25,15 +27,19 @@ Note: `obo status` checks connectivity only. It does not auto-start the server.
 - Chrome with the [Open Browser Operator extension](https://github.com/agenthand/obo) installed
 - Node.js 18+
 
+Most users should keep the default local connection: `127.0.0.1:3333`.
+For alternate ports or browser environments that cannot reach localhost, see the repository [Troubleshooting guide](https://github.com/agenthand/obo/blob/main/docs/TROUBLESHOOTING.md).
+
 ## Commands
 
 | Command | Description |
 |---------|-------------|
 | `obo status` | Check connection status |
+| `obo doctor` | Diagnose server and extension connection |
 | `obo tabs` | List open tabs |
-| `obo new [url]` | Open a new tab |
+| `obo new [url] [--group name]` | Open a new grouped tab |
 | `obo close <tabId>` | Close a tab |
-| `obo attach <tabId>` | Activate a tab |
+| `obo attach <tabId> [--group name]` | Activate and group a tab |
 | `obo snapshot <tabId> [-i]` | Get accessibility tree (-i: interactive only) |
 | `obo screenshot <tabId> [-o file]` | Take a screenshot |
 | `obo open <tabId> <url>` | Navigate to URL |

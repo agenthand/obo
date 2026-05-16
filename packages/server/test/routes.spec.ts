@@ -4,6 +4,7 @@ import { registerSnapshotRoute } from "../src/routes/snapshot.js";
 import { registerExtractRoute } from "../src/routes/extract.js";
 import { registerWaitRoute } from "../src/routes/wait.js";
 import { registerEvaluateRoute } from "../src/routes/evaluate.js";
+import { registerTabsRoute } from "../src/routes/tabs.js";
 
 type WsStub = {
   connected: boolean;
@@ -124,6 +125,48 @@ describe("server routes", () => {
       action: "wait:load",
       tabId: 9,
       timeout: 1000,
+    });
+    await app.close();
+  });
+
+  it("tab/new: forwards semantic group title", async () => {
+    const app = Fastify();
+    const ws = makeWsStub(true, { id: 1 });
+    registerTabsRoute(app, ws as any);
+    await app.ready();
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/tab/new",
+      payload: { url: "https://example.com", groupTitle: "Market Research" },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(ws.sendCommand).toHaveBeenCalledWith({
+      action: "tab:new",
+      url: "https://example.com",
+      groupTitle: "Market Research",
+    });
+    await app.close();
+  });
+
+  it("tab/activate: forwards semantic group title", async () => {
+    const app = Fastify();
+    const ws = makeWsStub(true, { ok: true });
+    registerTabsRoute(app, ws as any);
+    await app.ready();
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/tab/activate",
+      payload: { tabId: 7, groupTitle: "Market Research" },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(ws.sendCommand).toHaveBeenCalledWith({
+      action: "tab:activate",
+      tabId: 7,
+      groupTitle: "Market Research",
     });
     await app.close();
   });

@@ -31,6 +31,8 @@ const DEFAULT_STATUS: Status = {
   },
 };
 
+const START_COMMAND = "npx @agenthand/obo";
+
 function isErrorResponse(value: unknown): value is ErrorResponse {
   if (typeof value !== "object" || value === null) return false;
   const candidate = value as Record<string, unknown>;
@@ -61,7 +63,7 @@ function CopyButton() {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText("npx obo");
+    navigator.clipboard.writeText(START_COMMAND);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -107,6 +109,7 @@ export function App() {
   const [host, setHost] = useState(DEFAULT_STATUS.connection.host);
   const [port, setPort] = useState(String(DEFAULT_STATUS.connection.port));
   const [dirtyConfig, setDirtyConfig] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -283,7 +286,7 @@ export function App() {
                 color: "#1a3a5c",
               }}
             >
-              npx obo
+              {START_COMMAND}
             </code>
             <CopyButton />
           </div>
@@ -340,61 +343,37 @@ export function App() {
       )}
 
       <div style={{ marginTop: 12, borderTop: "1px solid #e8eaed", paddingTop: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "#202124", marginBottom: 8 }}>
-          Connection
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 88px", gap: 8, marginBottom: 8 }}>
-          <input
-            value={host}
-            onChange={(e) => {
-              setHost(e.target.value);
-              setDirtyConfig(true);
-            }}
-            placeholder="Host"
-            disabled={busy}
-            style={{
-              width: "100%",
-              border: "1px solid #dadce0",
-              borderRadius: 6,
-              padding: "6px 8px",
-              fontSize: 12,
-            }}
-          />
-          <input
-            value={port}
-            onChange={(e) => {
-              setPort(e.target.value);
-              setDirtyConfig(true);
-            }}
-            placeholder="Port"
-            disabled={busy}
-            style={{
-              width: "100%",
-              border: "1px solid #dadce0",
-              borderRadius: 6,
-              padding: "6px 8px",
-              fontSize: 12,
-            }}
-          />
-        </div>
-
-        <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            marginBottom: 8,
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 600, color: "#202124" }}>
+            Connection
+          </div>
           <button
-            onClick={saveConnectionSettings}
-            disabled={busy || !dirtyConfig}
+            onClick={() => setShowAdvanced((value) => !value)}
+            disabled={busy}
             style={{
-              padding: "6px 10px",
+              padding: "5px 9px",
               borderRadius: 6,
-              border: "1px solid #1a73e8",
-              background: "#1a73e8",
-              color: "#fff",
+              border: "1px solid #dadce0",
+              background: "#fff",
+              color: "#5f6368",
               fontSize: 12,
-              cursor: busy || !dirtyConfig ? "default" : "pointer",
-              opacity: busy || !dirtyConfig ? 0.6 : 1,
+              cursor: busy ? "default" : "pointer",
+              opacity: busy ? 0.6 : 1,
             }}
           >
-            Save
+            {showAdvanced ? "Hide" : "Advanced"}
           </button>
+        </div>
+
+        <div style={{ display: "flex", gap: 8, marginBottom: showAdvanced ? 10 : 0 }}>
           <button
             onClick={toggleEnabled}
             disabled={busy}
@@ -429,10 +408,69 @@ export function App() {
           </button>
         </div>
 
-        <div style={{ fontSize: 11, color: "#5f6368", lineHeight: 1.5 }}>
-          <div>Endpoint: <code>{status.connection.wsUrl}</code></div>
-          <div>Retry interval: {Math.round(status.connection.reconnectIntervalMs / 1000)}s</div>
-        </div>
+        {showAdvanced ? (
+          <>
+            <div style={{ fontSize: 11, color: "#5f6368", lineHeight: 1.5, marginBottom: 8 }}>
+              Most users do not need to change this. Use it only when this browser cannot reach the default local server.
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 88px", gap: 8, marginBottom: 8 }}>
+              <input
+                value={host}
+                onChange={(e) => {
+                  setHost(e.target.value);
+                  setDirtyConfig(true);
+                }}
+                placeholder="Host"
+                disabled={busy}
+                style={{
+                  width: "100%",
+                  border: "1px solid #dadce0",
+                  borderRadius: 6,
+                  padding: "6px 8px",
+                  fontSize: 12,
+                }}
+              />
+              <input
+                value={port}
+                onChange={(e) => {
+                  setPort(e.target.value);
+                  setDirtyConfig(true);
+                }}
+                placeholder="Port"
+                disabled={busy}
+                style={{
+                  width: "100%",
+                  border: "1px solid #dadce0",
+                  borderRadius: 6,
+                  padding: "6px 8px",
+                  fontSize: 12,
+                }}
+              />
+            </div>
+            <button
+              onClick={saveConnectionSettings}
+              disabled={busy || !dirtyConfig}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 6,
+                border: "1px solid #1a73e8",
+                background: "#1a73e8",
+                color: "#fff",
+                fontSize: 12,
+                cursor: busy || !dirtyConfig ? "default" : "pointer",
+                opacity: busy || !dirtyConfig ? 0.6 : 1,
+                marginBottom: 8,
+              }}
+            >
+              Save
+            </button>
+
+            <div style={{ fontSize: 11, color: "#5f6368", lineHeight: 1.5 }}>
+              <div>Endpoint: <code>{status.connection.wsUrl}</code></div>
+              <div>Retry interval: {Math.round(status.connection.reconnectIntervalMs / 1000)}s</div>
+            </div>
+          </>
+        ) : null}
 
         {notice ? (
           <div style={{ marginTop: 8, fontSize: 11, color: "#1a73e8" }}>

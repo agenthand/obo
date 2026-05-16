@@ -1,5 +1,7 @@
 # Open Browser Operator (obo)
 
+[![npm version](https://img.shields.io/npm/v/@agenthand/obo.svg)](https://www.npmjs.com/package/@agenthand/obo)
+
 Control your **real** Chrome browser from the command line — with all your logins, cookies, and extensions intact.
 
 An open-source alternative to cloud browser agents. Instead of spinning up a headless browser, `obo` lets AI agents (or you) drive the browser you already use.
@@ -23,6 +25,14 @@ Load unpacked from `packages/extension/dist`, or install from the Chrome Web Sto
 
 ### 2. Install the Server + CLI
 
+You can run OBO without installing anything globally:
+
+```bash
+npx @agenthand/obo
+```
+
+Or install the CLI globally:
+
 ```bash
 npm install -g @agenthand/obo
 ```
@@ -30,23 +40,27 @@ npm install -g @agenthand/obo
 ### 3. Start the Server
 
 ```bash
-obo
+npx @agenthand/obo
 # Server listening on http://127.0.0.1:3333
 ```
 
 The extension connects automatically.
 CLI commands require a running server. `obo status` checks connectivity only and does not auto-start the server.
 
-If you need non-default endpoints (for example multiple local browser profiles), open the extension popup and set `host` + `port`.  
+Most users never need to change connection settings. If your browser environment cannot reach the default local server, open the extension popup, expand `Advanced`, and set `host` + `port`.
 The extension retries every 3 seconds while enabled, and you can `Pause/Resume` or trigger `Reconnect` manually from the popup.
+
+See [Troubleshooting](docs/TROUBLESHOOTING.md) for alternate ports, isolated browser environments, and localhost/network issues.
 
 ### 4. Try It
 
 ```bash
-obo tabs                        # list open tabs
-obo snapshot <tabId> -i         # see interactive elements
-obo click <tabId> @e1           # click an element
-obo type <tabId> @e3 "hello"    # type into a field
+obo tabs                                  # list open tabs
+obo doctor                                # diagnose connection issues
+obo new "https://example.com" --group "Research"
+obo snapshot <tabId> -i                   # see interactive elements
+obo click <tabId> @e1                     # click an element
+obo type <tabId> @e3 "hello"              # type into a field
 ```
 
 ## Use with AI Agents
@@ -102,12 +116,13 @@ Server:
 
 Browser:
   obo status                       Show connection status and active sessions
+  obo doctor                       Diagnose server and extension connection
   obo tabs                         List all open tabs
 
 Tab Management:
-  obo new [url]                    Open a new tab (default: blank)
+  obo new [url] [--group name]     Open a new grouped tab (default: blank)
   obo close <tabId>                Close a tab
-  obo attach <tabId>               Activate and attach to a tab
+  obo attach <tabId> [--group name] Activate and group a tab
   obo open <tabId> <url>           Navigate a tab to a URL
   obo navigate <tabId> <url>       Alias for open
 
@@ -164,6 +179,25 @@ Most validation and connectivity failures return:
 
 See [docs/ERROR_CODES.md](docs/ERROR_CODES.md) for code meanings and recommended recovery actions.
 
+## Permissions, Security, And Privacy
+
+The extension intentionally keeps its permission surface small:
+
+- `debugger` - drive the current browser via Chrome DevTools Protocol
+- `tabs` - list and manage tabs
+- `tabGroups` - group controlled tabs
+- `storage` - save local connection settings
+
+OBO does not request broad host permissions in the extension manifest.
+
+Security and publishing notes:
+
+- [Security](docs/SECURITY.md)
+- [Privacy](docs/PRIVACY.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Chrome Web Store publishing checklist](docs/PUBLISHING_CHROME_WEBSTORE.md)
+- [NPM publishing checklist](docs/PUBLISHING_NPM.md)
+
 ## Architecture
 
 ```
@@ -183,7 +217,7 @@ Chrome extension (Manifest V3) that connects to the local server via WebSocket. 
 - Click, type, scroll, navigate
 - Manage tab lifecycle
 
-Controlled tabs are grouped under a purple "OBO" tab group.
+Controlled tabs are grouped under an "OBO" tab group by default. Agents can pass a semantic group title, for example `obo new "https://example.com" --group "Market Research"`, which creates or reuses a group named `OBO: Market Research`.
 
 ### packages/server
 

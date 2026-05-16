@@ -86,4 +86,5 @@ export interface EvaluateRequest {
 
 export interface TabActivateRequest {
   tabId: number;
+  groupTitle?: string;
 }
