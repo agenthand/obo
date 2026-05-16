@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Open Browser Operator",
   "version": "0.3.2",
-  "description": "Let AI agents control your browser via HTTP API",
+  "description": "Let any AI agent use your own signed-in Chrome browser through a local API. Open source.",
   "minimum_chrome_version": "116",
   "permissions": ["debugger", "tabs", "tabGroups", "storage"],
   "background": {
