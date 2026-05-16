@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "obo": "./dist/bin/obo.js"
+    "obo": "dist/bin/obo.js"
   },
   "repository": {
     "type": "git",
