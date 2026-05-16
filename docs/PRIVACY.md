@@ -48,6 +48,14 @@ You can stop OBO at any time by:
 - Clicking `Pause` in the extension popup
 - Disabling or uninstalling the extension
 
+## Limited Use
+
+OBO uses browser data only to provide the browser-control features requested by the user through their local OBO server and chosen local tool or agent.
+
+OBO's use of information received from Chrome APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
+OBO does not sell user data, use user data for advertising, use user data to determine creditworthiness, or transfer user data for purposes unrelated to its browser-control functionality.
+
 ## Contact
 
 For privacy or security questions, open an issue in the project repository.
